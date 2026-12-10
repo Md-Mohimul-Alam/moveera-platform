@@ -32,13 +32,20 @@ export class UsersController {
     private readonly branchesService: BranchesService,
   ) {}
 
-  private toSafeUser(user: UserDocument) {
+  private toSafeUser(
+    user: UserDocument,
+    visibleBranchIds?: string[],
+  ) {
+    const branchIds = user.branchIds.map((id) => id.toString());
+
     return {
       id: user._id.toString(),
       name: user.name,
       email: user.email,
       role: user.role,
-      branchIds: user.branchIds,
+      branchIds: visibleBranchIds
+        ? branchIds.filter((id) => visibleBranchIds.includes(id))
+        : branchIds,
       isActive: user.isActive,
       isEmailVerified: user.isEmailVerified,
     };
@@ -58,9 +65,7 @@ export class UsersController {
     return actor;
   }
 
-  private async validateBranchAssignments(
-    branchIds: string[],
-  ) {
+  private async validateBranchAssignments(branchIds: string[]) {
     for (const branchId of branchIds) {
       const branch =
         await this.branchesService.findById(branchId);
@@ -77,18 +82,30 @@ export class UsersController {
   async findAll(@Req() request: Request) {
     const actor = await this.getActor(request);
 
-    const users =
-      actor.role === 'ADMIN_OWNER'
-        ? await this.usersService.findAll()
-        : await this.usersService.findAll({
-            branchIds: {
-              $in: actor.branchIds.map((id) => id.toString()),
-            },
-          });
+    if (actor.role === 'ADMIN_OWNER') {
+      const users = await this.usersService.findAll();
+
+      return {
+        success: true,
+        data: users.map((user) => this.toSafeUser(user)),
+      };
+    }
+
+    const allowedBranchIds = actor.branchIds.map(
+      (id) => id.toString(),
+    );
+
+    const users = await this.usersService.findAll({
+      branchIds: {
+        $in: allowedBranchIds,
+      },
+    });
 
     return {
       success: true,
-      data: users,
+      data: users.map((user) =>
+        this.toSafeUser(user, allowedBranchIds),
+      ),
     };
   }
 
@@ -158,6 +175,24 @@ export class UsersController {
       throw new NotFoundException('User not found');
     }
 
+    const isSelf =
+      actor._id.toString() === target._id.toString();
+
+    if (body.isActive !== undefined) {
+      throw new ForbiddenException(
+        'Use the dedicated account status endpoint to activate or deactivate users',
+      );
+    }
+
+    if (
+      isSelf &&
+      (body.role !== undefined || body.branchIds !== undefined)
+    ) {
+      throw new ForbiddenException(
+        'You cannot change your own role or branch assignments',
+      );
+    }
+
     const allowedBranchIds = actor.branchIds.map(
       (branchId) => branchId.toString(),
     );
@@ -184,7 +219,7 @@ export class UsersController {
         );
       }
 
-      if (body.role && body.role !== 'STAFF') {
+      if (body.role !== undefined) {
         throw new ForbiddenException(
           'Branch Managers cannot change Staff roles',
         );
@@ -230,7 +265,12 @@ export class UsersController {
       success: true,
       message: 'User updated successfully',
       data: {
-        user: this.toSafeUser(updatedUser),
+        user: this.toSafeUser(
+          updatedUser,
+          actor.role === 'BRANCH_MANAGER'
+            ? allowedBranchIds
+            : undefined,
+        ),
       },
     };
   }
@@ -254,16 +294,16 @@ export class UsersController {
       );
     }
 
+    const allowedBranchIds = actor.branchIds.map(
+      (branchId) => branchId.toString(),
+    );
+
     if (actor.role === 'BRANCH_MANAGER') {
       if (target.role !== 'STAFF') {
         throw new ForbiddenException(
           'Branch Managers can manage Staff accounts only',
         );
       }
-
-      const allowedBranchIds = actor.branchIds.map(
-        (branchId) => branchId.toString(),
-      );
 
       const targetBranchIds = target.branchIds.map(
         (branchId) => branchId.toString(),
@@ -292,7 +332,12 @@ export class UsersController {
         ? 'User activated successfully'
         : 'User deactivated successfully',
       data: {
-        user: this.toSafeUser(updatedUser),
+        user: this.toSafeUser(
+          updatedUser,
+          actor.role === 'BRANCH_MANAGER'
+            ? allowedBranchIds
+            : undefined,
+        ),
       },
     };
   }

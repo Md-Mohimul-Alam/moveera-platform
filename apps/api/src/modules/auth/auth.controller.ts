@@ -8,6 +8,7 @@ import {
   Res,
   UseGuards,
   UnauthorizedException,
+  InternalServerErrorException,
 } from '@nestjs/common';
 
 import type { Request, Response } from 'express';
@@ -37,6 +38,23 @@ export class AuthController {
       throw new UnauthorizedException('Invalid email or password');
     }
 
+    // Regenerate session ID after successful authentication.
+    await new Promise<void>((resolve, reject) => {
+      request.session.regenerate((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve();
+      });
+    }).catch(() => {
+      throw new InternalServerErrorException(
+        'Unable to create a secure session',
+      );
+    });
+
+    // Attach authenticated user to the new session.
     request.session.userId = user.id;
 
     return {
@@ -60,7 +78,9 @@ export class AuthController {
 
     if (!user) {
       request.session.destroy(() => undefined);
-      throw new UnauthorizedException('User session is no longer valid');
+      throw new UnauthorizedException(
+        'User session is no longer valid',
+      );
     }
 
     return {

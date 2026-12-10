@@ -17,10 +17,37 @@ async function bootstrap() {
   const mongoUri = configService.getOrThrow<string>('MONGODB_URI');
   const sessionSecret = configService.getOrThrow<string>('SESSION_SECRET');
 
+  // Exact Admin frontend origins allowed to access the API.
+  const adminUrl = configService.getOrThrow<string>('ADMIN_URL');
+
+  const allowedOrigins = adminUrl
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   // Trust the reverse proxy in production.
   if (process.env.NODE_ENV === 'production') {
     app.getHttpAdapter().getInstance().set('trust proxy', 1);
   }
+
+  // CORS with session-cookie support.
+  app.enableCors({
+    origin: (
+      origin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void,
+    ) => {
+      // Allow non-browser requests such as curl.
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(null, false);
+    },
+    credentials: true,
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
 
   // Security headers.
   app.use(helmet());
