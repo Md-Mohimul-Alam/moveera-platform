@@ -4,7 +4,9 @@ import {
   ExecutionContext,
   ForbiddenException,
   Injectable,
+  UnauthorizedException,
 } from '@nestjs/common';
+
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import type { UserRole } from '@moveera/shared';
@@ -33,13 +35,15 @@ export class RolesGuard implements CanActivate {
     const userId = request.session?.userId;
 
     if (!userId) {
-      throw new ForbiddenException('Authentication required');
+      throw new UnauthorizedException('Authentication required');
     }
 
     const user = await this.usersService.findById(userId);
 
     if (!user || !user.isActive) {
-      throw new ForbiddenException('User is inactive or unavailable');
+      throw new ForbiddenException(
+        'User is inactive or unavailable',
+      );
     }
 
     if (!requiredRoles.includes(user.role)) {

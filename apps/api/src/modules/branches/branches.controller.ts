@@ -1,20 +1,23 @@
+
 import {
   Body,
   Controller,
   Get,
   Param,
-  Post,
   Patch,
+  Post,
   UseGuards,
 } from '@nestjs/common';
 
 import { BranchesService } from './branches.service';
+import { CreateBranchDto } from './dto/create-branch.dto';
+import { UpdateBranchDto } from './dto/update-branch.dto';
+
 import { AuthGuard } from '../auth/guards/auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 
 @Controller('branches')
-@UseGuards(AuthGuard, RolesGuard)
+@UseGuards(AuthGuard)
 export class BranchesController {
   constructor(
     private readonly branchesService: BranchesService,
@@ -22,76 +25,34 @@ export class BranchesController {
 
   @Post()
   @Roles('ADMIN_OWNER')
-  async create(
-    @Body()
-    body: {
-      name: string;
-      code: string;
-      address?: string;
-      city?: string;
-    },
-  ) {
-    const branch = await this.branchesService.create(body);
-
-    return {
-      success: true,
-      message: 'Branch created successfully',
-      data: { branch },
-    };
+  create(@Body() body: CreateBranchDto) {
+    return this.branchesService.create(body);
   }
 
   @Get()
   @Roles('ADMIN_OWNER')
-  async findAll() {
-    const branches = await this.branchesService.findAll();
-
-    return {
-      success: true,
-      data: { branches },
-    };
+  findAll() {
+    return this.branchesService.findAll();
   }
 
   @Get(':id')
   @Roles('ADMIN_OWNER')
-  async findById(@Param('id') id: string) {
-    const branch = await this.branchesService.findById(id);
-
-    return {
-      success: true,
-      data: { branch },
-    };
+  findOne(@Param('id') id: string) {
+    return this.branchesService.findById(id);
   }
 
   @Patch(':id')
   @Roles('ADMIN_OWNER')
-  async update(
+  update(
     @Param('id') id: string,
-    @Body()
-    body: {
-      name?: string;
-      code?: string;
-      address?: string;
-      city?: string;
-    },
+    @Body() body: UpdateBranchDto,
   ) {
-    const branch = await this.branchesService.update(id, body);
-
-    return {
-      success: true,
-      message: 'Branch updated successfully',
-      data: { branch },
-    };
+    return this.branchesService.update(id, body);
   }
 
   @Patch(':id/deactivate')
   @Roles('ADMIN_OWNER')
-  async deactivate(@Param('id') id: string) {
-    const branch = await this.branchesService.deactivate(id);
-
-    return {
-      success: true,
-      message: 'Branch deactivated successfully',
-      data: { branch },
-    };
+  deactivate(@Param('id') id: string) {
+    return this.branchesService.deactivate(id);
   }
 }

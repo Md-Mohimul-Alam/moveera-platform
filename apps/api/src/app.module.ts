@@ -1,5 +1,6 @@
 
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 
@@ -27,16 +28,19 @@ import { RolesGuard } from './modules/auth/guards/roles.guard';
       }),
     }),
 
+    AuthModule,
     UsersModule,
     BranchesModule,
-    AuthModule,
   ],
 
   controllers: [AppController],
 
   providers: [
     AppService,
-    RolesGuard,
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
   ],
 })
 export class AppModule {}
