@@ -1,0 +1,18 @@
+{
+  "name": "moveera-platform",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/admin",
+    "apps/api",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:admin": "npm run dev --workspace=apps/admin",
+    "dev:api": "npm run start:dev --workspace=apps/api",
+    "build:admin": "npm run build --workspace=apps/admin",
+    "build:api": "npm run build --workspace=apps/api",
+    "lint:admin": "npm run lint --workspace=apps/admin",
+    "test:api": "npm run test --workspace=apps/api"
+  }
+}
