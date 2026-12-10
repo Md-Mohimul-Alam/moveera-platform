@@ -1,3 +1,4 @@
+
 {
   "name": "moveera-platform",
   "version": "1.0.0",
@@ -8,10 +9,11 @@
     "packages/*"
   ],
   "scripts": {
+    "build:shared": "npm run build --workspace=packages/shared",
     "dev:admin": "npm run dev --workspace=apps/admin",
     "dev:api": "npm run start:dev --workspace=apps/api",
-    "build:admin": "npm run build --workspace=apps/admin",
-    "build:api": "npm run build --workspace=apps/api",
+    "build:admin": "npm run build:shared && npm run build --workspace=apps/admin",
+    "build:api": "npm run build:shared && npm run build --workspace=apps/api",
     "lint:admin": "npm run lint --workspace=apps/admin",
     "test:api": "npm run test --workspace=apps/api"
   }

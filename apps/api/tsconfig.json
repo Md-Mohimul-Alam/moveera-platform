@@ -1,3 +1,4 @@
+
 {
   "compilerOptions": {
     "module": "nodenext",
@@ -14,7 +15,7 @@
     "types": ["node", "jest"],
     "sourceMap": true,
     "outDir": "./dist",
-    "rootDir": "../..",
+    "rootDir": ".",
     "incremental": true,
     "skipLibCheck": true,
     "strict": true,
