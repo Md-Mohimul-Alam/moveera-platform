@@ -15,5 +15,12 @@
     "build:api": "npm run build:shared && npm run build --workspace=apps/api",
     "lint:admin": "npm run lint --workspace=apps/admin",
     "test:api": "npm run test --workspace=apps/api"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.6.3",
+    "@nestjs/core": "^12.6.3",
+    "@nestjs/platform-express": "^12.6.3",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
   }
 }

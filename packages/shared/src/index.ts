@@ -1,8 +1,8 @@
+
 export type UserRole =
-  | 'SUPER_ADMIN'
-  | 'OPERATIONS'
-  | 'WAREHOUSE'
-  | 'DELIVERY_STAFF';
+  | 'ADMIN_OWNER'
+  | 'BRANCH_MANAGER'
+  | 'STAFF';
 
 export type ShipmentStatus =
   | 'QUOTATION_REQUESTED'

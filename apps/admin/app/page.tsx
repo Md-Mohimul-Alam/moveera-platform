@@ -2,7 +2,7 @@
 import Image from "next/image";
 import type { UserRole, ShipmentStatus } from "@moveera/shared";
 
-const defaultRole: UserRole = "SUPER_ADMIN";
+const defaultRole: UserRole = "ADMIN_OWNER";
 const defaultShipmentStatus: ShipmentStatus = "QUOTATION_REQUESTED";
 
 export default function Home() {
