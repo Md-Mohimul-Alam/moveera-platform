@@ -8,7 +8,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { randomBytes } from 'crypto';
 
-import type { ShipmentStatus } from '@moveera/shared';
+import {
+  getAllowedNextStatuses,
+  type ShipmentStatus,
+} from '@moveera/shared';
 
 import {
   Shipment,
@@ -52,67 +55,6 @@ const STAFF_STATUSES: ShipmentStatus[] = [
   'FAILED_DELIVERY',
 ];
 
-const ALLOWED_STATUS_TRANSITIONS: Record<
-  ShipmentStatus,
-  readonly ShipmentStatus[]
-> = {
-  QUOTATION_REQUESTED: ['QUOTATION_PREPARED', 'CANCELLED'],
-  QUOTATION_PREPARED: ['ORDER_CONFIRMED', 'CANCELLED'],
-  ORDER_CONFIRMED: ['RECEIVED_AT_CHINA_WAREHOUSE', 'CANCELLED'],
-  RECEIVED_AT_CHINA_WAREHOUSE: [
-    'PROCESSING',
-    'DELAYED',
-    'HELD',
-    'CANCELLED',
-  ],
-  PROCESSING: ['IN_TRANSIT', 'DELAYED', 'HELD', 'CANCELLED'],
-  IN_TRANSIT: [
-    'ARRIVED_IN_BANGLADESH',
-    'DELAYED',
-    'HELD',
-    'RETURNED',
-  ],
-  ARRIVED_IN_BANGLADESH: [
-    'OUT_FOR_DELIVERY',
-    'DELAYED',
-    'HELD',
-    'RETURNED',
-  ],
-  OUT_FOR_DELIVERY: [
-    'DELIVERED',
-    'FAILED_DELIVERY',
-    'DELAYED',
-    'HELD',
-    'RETURNED',
-  ],
-  DELIVERED: [],
-  CANCELLED: [],
-  DELAYED: [
-    'PROCESSING',
-    'IN_TRANSIT',
-    'ARRIVED_IN_BANGLADESH',
-    'OUT_FOR_DELIVERY',
-    'HELD',
-    'RETURNED',
-    'CANCELLED',
-  ],
-  RETURNED: [],
-  HELD: [
-    'PROCESSING',
-    'IN_TRANSIT',
-    'ARRIVED_IN_BANGLADESH',
-    'OUT_FOR_DELIVERY',
-    'DELAYED',
-    'RETURNED',
-    'CANCELLED',
-  ],
-  FAILED_DELIVERY: [
-    'OUT_FOR_DELIVERY',
-    'DELAYED',
-    'HELD',
-    'RETURNED',
-  ],
-};
 
 @Injectable()
 export class ShipmentsService {
@@ -201,6 +143,12 @@ export class ShipmentsService {
     const origin = await this.branchesService.findById(originBranchId);
     const destination =
       await this.branchesService.findById(destinationBranchId);
+
+    if (originBranchId === destinationBranchId) {
+      throw new BadRequestException(
+        'Origin and destination branches must be different',
+      );
+    }
 
     if (!origin.isActive || !destination.isActive) {
       throw new BadRequestException(
@@ -376,6 +324,35 @@ export class ShipmentsService {
       );
     }
 
+    const nextOriginId =
+      originBranchId ??
+      this.getReferenceId(shipment.originBranchId);
+
+    const nextDestinationId =
+      destinationBranchId ??
+      this.getReferenceId(shipment.destinationBranchId);
+
+    const routeChanged =
+      originBranchId !== undefined ||
+      destinationBranchId !== undefined;
+
+    if (routeChanged) {
+      await this.validateBranches(
+        nextOriginId,
+        nextDestinationId,
+        actor,
+      );
+
+      shipment.originBranchId = new Types.ObjectId(nextOriginId);
+      shipment.destinationBranchId =
+        new Types.ObjectId(nextDestinationId);
+    }
+
+    const shipmentBranchIds = [
+      nextOriginId,
+      nextDestinationId,
+    ];
+
     if (assignedTo !== undefined) {
       const assignedUser = await this.usersService.findById(assignedTo);
 
@@ -389,11 +366,6 @@ export class ShipmentsService {
         );
       }
 
-      const shipmentBranchIds = [
-        this.getReferenceId(shipment.originBranchId),
-        this.getReferenceId(shipment.destinationBranchId),
-      ];
-
       const sharesBranch = assignedUser.branchIds.some((branchId) =>
         shipmentBranchIds.includes(branchId.toString()),
       );
@@ -405,26 +377,24 @@ export class ShipmentsService {
       }
 
       shipment.assignedTo = assignedUser._id;
-    }
-
-    const nextOriginId =
-      originBranchId ??
-      this.getReferenceId(shipment.originBranchId);
-
-    const nextDestinationId =
-      destinationBranchId ??
-      this.getReferenceId(shipment.destinationBranchId);
-
-    if (originBranchId || destinationBranchId) {
-      await this.validateBranches(
-        nextOriginId,
-        nextDestinationId,
-        actor,
+    } else if (routeChanged && shipment.assignedTo) {
+      const currentAssignedId = this.getReferenceId(
+        shipment.assignedTo,
       );
+      const currentAssignedUser =
+        await this.usersService.findById(currentAssignedId);
 
-      shipment.originBranchId = new Types.ObjectId(nextOriginId);
-      shipment.destinationBranchId =
-        new Types.ObjectId(nextDestinationId);
+      const stillEligible =
+        !!currentAssignedUser &&
+        currentAssignedUser.isActive &&
+        currentAssignedUser.role === 'STAFF' &&
+        currentAssignedUser.branchIds.some((branchId) =>
+          shipmentBranchIds.includes(branchId.toString()),
+        );
+
+      if (!stillEligible) {
+        shipment.set('assignedTo', null);
+      }
     }
 
     Object.assign(shipment, editableData);
@@ -455,8 +425,10 @@ export class ShipmentsService {
       );
     }
 
-    const allowedNextStatuses =
-      ALLOWED_STATUS_TRANSITIONS[shipment.status];
+    const allowedNextStatuses = getAllowedNextStatuses(
+      shipment.status,
+      shipment.statusHistory,
+    );
 
     if (!allowedNextStatuses.includes(status)) {
       throw new BadRequestException(

@@ -50,6 +50,7 @@ export class ShipmentsController {
   }
 
   @Post()
+  @Roles('ADMIN_OWNER', 'BRANCH_MANAGER')
   async create(
     @Body() body: CreateShipmentDto,
     @Req() request: Request,

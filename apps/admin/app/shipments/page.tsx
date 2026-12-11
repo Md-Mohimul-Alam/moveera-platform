@@ -3,7 +3,11 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { ShipmentStatus, ApiResponse } from '@moveera/shared';
+import {
+  getAllowedNextStatuses,
+  type ShipmentStatus,
+  type ApiResponse,
+} from '@moveera/shared';
 
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
@@ -105,8 +109,6 @@ const STATUS_LABELS: Record<ShipmentStatus, string> = {
   FAILED_DELIVERY: 'Failed Delivery',
 };
 
-const ALL_STATUSES = Object.keys(STATUS_LABELS) as ShipmentStatus[];
-
 const STAFF_STATUSES: ShipmentStatus[] = [
   'RECEIVED_AT_CHINA_WAREHOUSE',
   'PROCESSING',
@@ -188,9 +190,12 @@ function ShipmentsContent() {
 
   const isStaff = user?.role === 'STAFF';
 
-  const availableStatuses = isStaff
-    ? STAFF_STATUSES
-    : ALL_STATUSES;
+  const availableStatuses = selectedShipment
+    ? getAllowedNextStatuses(
+        selectedShipment.status,
+        selectedShipment.statusHistory ?? [],
+      ).filter((status) => !isStaff || STAFF_STATUSES.includes(status))
+    : [];
 
   const loadData = useCallback(async () => {
     setLoading(true);

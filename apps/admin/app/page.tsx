@@ -333,8 +333,14 @@ function DashboardContent() {
       date.setHours(0, 0, 0, 0);
       date.setDate(date.getDate() - (6 - index));
 
+      const key = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0'),
+      ].join('-');
+
       return {
-        key: date.toISOString().slice(0, 10),
+        key,
         label: date.toLocaleDateString('en-GB', {
           weekday: 'short',
         }),
@@ -349,9 +355,12 @@ function DashboardContent() {
 
     shipments.forEach((shipment) => {
       if (shipment.createdAt) {
-        const key = new Date(shipment.createdAt)
-          .toISOString()
-          .slice(0, 10);
+        const createdDate = new Date(shipment.createdAt);
+        const key = [
+          createdDate.getFullYear(),
+          String(createdDate.getMonth() + 1).padStart(2, '0'),
+          String(createdDate.getDate()).padStart(2, '0'),
+        ].join('-');
 
         const day = dayMap.get(key);
 
@@ -361,9 +370,12 @@ function DashboardContent() {
       shipment.statusHistory?.forEach((history) => {
         if (history.status !== 'DELIVERED') return;
 
-        const key = new Date(history.changedAt)
-          .toISOString()
-          .slice(0, 10);
+        const changedDate = new Date(history.changedAt);
+        const key = [
+          changedDate.getFullYear(),
+          String(changedDate.getMonth() + 1).padStart(2, '0'),
+          String(changedDate.getDate()).padStart(2, '0'),
+        ].join('-');
 
         const day = dayMap.get(key);
 
