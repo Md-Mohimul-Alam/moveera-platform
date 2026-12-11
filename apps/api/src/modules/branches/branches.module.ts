@@ -1,9 +1,10 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { Branch, BranchSchema } from './schemas/branch.schema';
 import { BranchesService } from './branches.service';
 import { BranchesController } from './branches.controller';
+import { UsersModule } from '../users/users.module';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { BranchesController } from './branches.controller';
         schema: BranchSchema,
       },
     ]),
+    forwardRef(() => UsersModule),
   ],
   controllers: [BranchesController],
   providers: [BranchesService],

@@ -1,13 +1,16 @@
-
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Patch,
   Post,
+  Req,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 
 import { BranchesService } from './branches.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -15,13 +18,43 @@ import { UpdateBranchDto } from './dto/update-branch.dto';
 
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { UsersService } from '../users/users.service';
 
 @Controller('branches')
 @UseGuards(AuthGuard)
 export class BranchesController {
   constructor(
     private readonly branchesService: BranchesService,
+    private readonly usersService: UsersService,
   ) {}
+
+  private async getActor(request: Request) {
+    const userId = request.session?.userId;
+
+    if (!userId) {
+      throw new UnauthorizedException('Authenticated user not found.');
+    }
+
+    const user = await this.usersService.findById(String(userId));
+
+    if (!user || !user.isActive) {
+      throw new ForbiddenException('User account is inactive or unavailable.');
+    }
+
+    return user;
+  }
+
+  @Get('accessible')
+  @Roles('ADMIN_OWNER', 'BRANCH_MANAGER', 'STAFF')
+  async findAccessible(@Req() request: Request) {
+    const actor = await this.getActor(request);
+    const branches = await this.branchesService.findAccessible(actor);
+
+    return {
+      success: true,
+      data: branches,
+    };
+  }
 
   @Post()
   @Roles('ADMIN_OWNER')
@@ -55,7 +88,7 @@ export class BranchesController {
   deactivate(@Param('id') id: string) {
     return this.branchesService.deactivate(id);
   }
-  
+
   @Patch(':id/activate')
   @Roles('ADMIN_OWNER')
   activate(@Param('id') id: string) {

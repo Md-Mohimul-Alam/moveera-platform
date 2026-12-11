@@ -4,9 +4,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 
 import { Branch, BranchDocument } from './schemas/branch.schema';
+import { UserDocument } from '../users/schemas/user.schema';
 
 @Injectable()
 export class BranchesService {
@@ -22,7 +23,6 @@ export class BranchesService {
     city?: string;
   }): Promise<BranchDocument> {
     const code = data.code.trim().toUpperCase();
-
     const existing = await this.branchModel.findOne({ code }).exec();
 
     if (existing) {
@@ -43,6 +43,33 @@ export class BranchesService {
   async findActive(): Promise<BranchDocument[]> {
     return this.branchModel
       .find({ isActive: true })
+      .sort({ name: 1 })
+      .exec();
+  }
+
+  async findAccessible(actor: UserDocument): Promise<BranchDocument[]> {
+    if (actor.role === 'ADMIN_OWNER') {
+      return this.findActive();
+    }
+
+    const branchIds = (actor.branchIds || [])
+      .map((branch) =>
+        branch instanceof Types.ObjectId
+          ? branch
+          : (branch as any)?._id || branch,
+      )
+      .filter((id) => Types.ObjectId.isValid(String(id)))
+      .map((id) => new Types.ObjectId(String(id)));
+
+    if (branchIds.length === 0) {
+      return [];
+    }
+
+    return this.branchModel
+      .find({
+        _id: { $in: branchIds },
+        isActive: true,
+      })
       .sort({ name: 1 })
       .exec();
   }
@@ -99,7 +126,7 @@ export class BranchesService {
     return branch;
   }
 
-   async deactivate(id: string): Promise<BranchDocument> {
+  async deactivate(id: string): Promise<BranchDocument> {
     const branch = await this.branchModel
       .findByIdAndUpdate(
         id,
@@ -131,5 +158,3 @@ export class BranchesService {
     return branch;
   }
 }
-  
-
