@@ -38,7 +38,7 @@ export class AuthController {
     );
 
     if (!user) {
-      throw new UnauthorizedException('Invalid email or password');
+      throw new UnauthorizedException("Invalid email or password");
     }
 
     // Regenerate session ID after successful authentication.
@@ -57,8 +57,24 @@ export class AuthController {
       );
     });
 
-    // Attach authenticated user to the new session.
+    // Attach authenticated user to the regenerated session.
     request.session.userId = user.id;
+
+    // Persist the session before sending a successful login response.
+    await new Promise<void>((resolve, reject) => {
+      request.session.save((error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve();
+      });
+    }).catch(() => {
+      throw new InternalServerErrorException(
+        "Unable to save the secure session",
+      );
+    });
 
     return {
       success: true,
@@ -70,7 +86,10 @@ export class AuthController {
   // Current authenticated user
   @UseGuards(AuthGuard)
   @Get('me')
-  async getCurrentUser(@Req() request: Request) {
+  async getCurrentUser(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     const userId = request.session.userId;
 
     if (!userId) {
@@ -80,9 +99,26 @@ export class AuthController {
     const user = await this.authService.getCurrentUser(userId);
 
     if (!user) {
-      request.session.destroy(() => undefined);
+      const destroyError = await new Promise<Error | null>((resolve) => {
+        request.session.destroy((error) => {
+          resolve(error ?? null);
+        });
+      });
+
+      response.clearCookie("moveera.sid", {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+      });
+
+      if (destroyError) {
+        throw new InternalServerErrorException(
+          "Unable to invalidate the expired session",
+        );
+      }
+
       throw new UnauthorizedException(
-        'User session is no longer valid',
+        "User session is no longer valid",
       );
     }
 
@@ -98,22 +134,23 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-    await new Promise<void>((resolve, reject) => {
+    const destroyError = await new Promise<Error | null>((resolve) => {
       request.session.destroy((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-
-        resolve();
+        resolve(error ?? null);
       });
     });
 
-    response.clearCookie('moveera.sid', {
+    response.clearCookie("moveera.sid", {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
     });
+
+    if (destroyError) {
+      throw new InternalServerErrorException(
+        "Unable to end the server session",
+      );
+    }
 
     return {
       success: true,
