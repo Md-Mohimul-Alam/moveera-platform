@@ -52,6 +52,68 @@ const STAFF_STATUSES: ShipmentStatus[] = [
   'FAILED_DELIVERY',
 ];
 
+const ALLOWED_STATUS_TRANSITIONS: Record<
+  ShipmentStatus,
+  readonly ShipmentStatus[]
+> = {
+  QUOTATION_REQUESTED: ['QUOTATION_PREPARED', 'CANCELLED'],
+  QUOTATION_PREPARED: ['ORDER_CONFIRMED', 'CANCELLED'],
+  ORDER_CONFIRMED: ['RECEIVED_AT_CHINA_WAREHOUSE', 'CANCELLED'],
+  RECEIVED_AT_CHINA_WAREHOUSE: [
+    'PROCESSING',
+    'DELAYED',
+    'HELD',
+    'CANCELLED',
+  ],
+  PROCESSING: ['IN_TRANSIT', 'DELAYED', 'HELD', 'CANCELLED'],
+  IN_TRANSIT: [
+    'ARRIVED_IN_BANGLADESH',
+    'DELAYED',
+    'HELD',
+    'RETURNED',
+  ],
+  ARRIVED_IN_BANGLADESH: [
+    'OUT_FOR_DELIVERY',
+    'DELAYED',
+    'HELD',
+    'RETURNED',
+  ],
+  OUT_FOR_DELIVERY: [
+    'DELIVERED',
+    'FAILED_DELIVERY',
+    'DELAYED',
+    'HELD',
+    'RETURNED',
+  ],
+  DELIVERED: [],
+  CANCELLED: [],
+  DELAYED: [
+    'PROCESSING',
+    'IN_TRANSIT',
+    'ARRIVED_IN_BANGLADESH',
+    'OUT_FOR_DELIVERY',
+    'HELD',
+    'RETURNED',
+    'CANCELLED',
+  ],
+  RETURNED: [],
+  HELD: [
+    'PROCESSING',
+    'IN_TRANSIT',
+    'ARRIVED_IN_BANGLADESH',
+    'OUT_FOR_DELIVERY',
+    'DELAYED',
+    'RETURNED',
+    'CANCELLED',
+  ],
+  FAILED_DELIVERY: [
+    'OUT_FOR_DELIVERY',
+    'DELAYED',
+    'HELD',
+    'RETURNED',
+  ],
+};
+
 @Injectable()
 export class ShipmentsService {
   constructor(
@@ -60,6 +122,30 @@ export class ShipmentsService {
     private readonly branchesService: BranchesService,
     private readonly usersService: UsersService,
   ) {}
+
+  private getReferenceId(value: unknown): string {
+    if (value instanceof Types.ObjectId) {
+      return value.toHexString();
+    }
+
+    if (typeof value === 'string') {
+      return value;
+    }
+
+    if (
+      value !== null &&
+      typeof value === 'object' &&
+      '_id' in value
+    ) {
+      return this.getReferenceId(
+        (value as { _id: unknown })._id,
+      );
+    }
+
+    throw new BadRequestException(
+      'Unable to resolve a shipment reference ID',
+    );
+  }
 
   private getAccessibleBranchIds(actor: UserDocument): string[] {
     return actor.branchIds.map((id) => id.toString());
@@ -304,8 +390,8 @@ export class ShipmentsService {
       }
 
       const shipmentBranchIds = [
-        shipment.originBranchId.toString(),
-        shipment.destinationBranchId.toString(),
+        this.getReferenceId(shipment.originBranchId),
+        this.getReferenceId(shipment.destinationBranchId),
       ];
 
       const sharesBranch = assignedUser.branchIds.some((branchId) =>
@@ -322,10 +408,12 @@ export class ShipmentsService {
     }
 
     const nextOriginId =
-      originBranchId ?? shipment.originBranchId.toString();
+      originBranchId ??
+      this.getReferenceId(shipment.originBranchId);
 
     const nextDestinationId =
-      destinationBranchId ?? shipment.destinationBranchId.toString();
+      destinationBranchId ??
+      this.getReferenceId(shipment.destinationBranchId);
 
     if (originBranchId || destinationBranchId) {
       await this.validateBranches(
@@ -364,6 +452,15 @@ export class ShipmentsService {
     ) {
       throw new ForbiddenException(
         'Staff can only update operational shipment statuses',
+      );
+    }
+
+    const allowedNextStatuses =
+      ALLOWED_STATUS_TRANSITIONS[shipment.status];
+
+    if (!allowedNextStatuses.includes(status)) {
+      throw new BadRequestException(
+        `Shipment cannot transition from ${shipment.status} to ${status}`,
       );
     }
 

@@ -8,6 +8,7 @@ import type { UserRole } from '@moveera/shared';
 interface AppSidebarProps {
   role?: UserRole;
   userName?: string;
+  isPublic?: boolean;
 }
 
 const navigation = [
@@ -33,23 +34,36 @@ const navigation = [
 export default function AppSidebar({
   role,
   userName,
+  isPublic = false,
 }: AppSidebarProps) {
   const pathname = usePathname();
 
-  const managementItems = [
-    ...(role === 'ADMIN_OWNER'
-      ? [{ label: 'Branches', href: '/branches' }]
-      : []),
-    ...(role === 'ADMIN_OWNER' || role === 'BRANCH_MANAGER'
-      ? [{ label: 'Staff Management', href: '/staff' }]
-      : []),
-    ...(role === 'ADMIN_OWNER'
-      ? [{ label: 'Settings', href: '#' }]
-      : []),
-  ];
+  const visibleNavigation = isPublic
+    ? [
+        {
+          title: 'Operations',
+          items: [{ label: 'Tracking', href: '/tracking' }],
+        },
+      ]
+    : navigation;
 
-  const roleLabel =
-    role === 'ADMIN_OWNER'
+  const managementItems = isPublic
+    ? []
+    : [
+        ...(role === 'ADMIN_OWNER'
+          ? [{ label: 'Branches', href: '/branches' }]
+          : []),
+        ...(role === 'ADMIN_OWNER' || role === 'BRANCH_MANAGER'
+          ? [{ label: 'Staff Management', href: '/staff' }]
+          : []),
+        ...(role === 'ADMIN_OWNER'
+          ? [{ label: 'Settings', href: '#' }]
+          : []),
+      ];
+
+  const roleLabel = isPublic
+    ? 'Public Access'
+    : role === 'ADMIN_OWNER'
       ? 'Admin / Owner'
       : role === 'BRANCH_MANAGER'
         ? 'Branch Manager'
@@ -69,7 +83,7 @@ export default function AppSidebar({
       </div>
 
       <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-6">
-        {navigation.map((group) => (
+        {visibleNavigation.map((group) => (
           <div key={group.title}>
             <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
               {group.title}
@@ -131,7 +145,7 @@ export default function AppSidebar({
 
       <div className="border-t border-white/10 px-6 py-5">
         <p className="truncate text-sm font-medium">
-          {userName || 'MOVEERA'}
+          {isPublic ? 'Public Tracking' : userName || 'MOVEERA'}
         </p>
         <p className="mt-1 text-xs text-slate-400">
           {roleLabel}

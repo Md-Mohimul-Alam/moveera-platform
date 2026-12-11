@@ -2,6 +2,7 @@
 'use client';
 
 import { useState } from 'react';
+import AppSidebar from '@/components/AppSidebar';
 import type { FormEvent, ReactNode } from 'react';
 
 const API_URL =
@@ -50,34 +51,6 @@ const STATUS_LABELS: Record<string, string> = {
   HELD: 'On Hold',
   FAILED_DELIVERY: 'Failed Delivery',
 };
-
-const navigation = [
-  {
-    section: 'OVERVIEW',
-    items: [
-      { label: 'Dashboard', icon: 'grid', href: '/' },
-    ],
-  },
-  {
-    section: 'OPERATIONS',
-    items: [
-      { label: 'Shipments', icon: 'box', href: '/shipments' },
-      { label: 'China Warehouse', icon: 'warehouse', href: '#' },
-      { label: 'Tracking', icon: 'route', href: '/tracking' },
-      { label: 'Customers', icon: 'users', href: '#' },
-      { label: 'Quotations & Orders', icon: 'file', href: '#' },
-      { label: 'Domestic Delivery', icon: 'truck', href: '#' },
-    ],
-  },
-  {
-    section: 'MANAGEMENT',
-    items: [
-      { label: 'Branches', icon: 'building', href: '/branches' },
-      { label: 'Staff Management', icon: 'user', href: '/staff' },
-      { label: 'Settings', icon: 'settings', href: '#' },
-    ],
-  },
-];
 
 function Icon({
   name,
@@ -251,69 +224,10 @@ function TrackingPage() {
 
   return (
     <div className="min-h-screen bg-[#f6f8fc] text-slate-800">
-      {/* Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-[250px] flex-col bg-[#111c35] text-white lg:flex">
-        <div className="flex h-[78px] items-center gap-3 border-b border-white/10 px-6">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500 text-lg font-black">
-            M
-          </div>
-          <div>
-            <p className="text-lg font-bold tracking-[0.12em]">MOVEERA</p>
-            <p className="text-[10px] tracking-[0.2em] text-slate-400">
-              LOGISTICS PLATFORM
-            </p>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-4 py-6">
-          {navigation.map((group) => (
-            <div key={group.section} className="mb-7">
-              <p className="mb-3 px-3 text-[10px] font-bold tracking-[0.16em] text-slate-500">
-                {group.section}
-              </p>
-
-              <div className="space-y-1">
-                {group.items.map((item) => {
-                  const active = item.label === 'Tracking';
-
-                  return (
-                    <a
-                      key={item.label}
-                      href={item.href}
-                      aria-current={active ? 'page' : undefined}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${
-                        active
-                          ? 'bg-blue-600 text-white shadow-lg shadow-blue-950/20'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                      }`}
-                    >
-                      <Icon name={item.icon} size={18} />
-                      <span className="flex-1">{item.label}</span>
-                    </a>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="border-t border-white/10 p-4">
-          <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/20 text-sm font-bold text-blue-300">
-              <Icon name="route" size={17} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold">Public Tracking</p>
-              <p className="text-[10px] text-slate-400">
-                Shipment lookup
-              </p>
-            </div>
-          </div>
-        </div>
-      </aside>
+      <AppSidebar isPublic />
 
       {/* Main content */}
-      <main className="min-h-screen lg:ml-[250px]">
+      <main className="min-h-screen lg:ml-64">
         <header className="sticky top-0 z-10 flex h-[78px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-8">
           <div>
             <p className="text-xs text-slate-400">
