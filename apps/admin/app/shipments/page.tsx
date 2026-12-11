@@ -8,6 +8,7 @@ import type { ShipmentStatus, ApiResponse } from '@moveera/shared';
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
+import AppSidebar from '@/components/AppSidebar';
 
 interface Branch {
   _id: string;
@@ -400,75 +401,20 @@ function ShipmentsContent() {
 
   return (
     <div className="min-h-screen bg-[#f6f8fc] text-slate-800">
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-[#111c35] text-white lg:flex">
-        <div className="border-b border-white/10 px-7 py-6">
-          <h1 className="text-2xl font-bold tracking-[0.18em]">MOVEERA</h1>
-          <p className="mt-1 text-xs text-slate-400">Logistics Management</p>
-        </div>
-
-        <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-6">
-          <div>
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-              Overview
-            </p>
-            <a href="/" className="block rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">
-              Dashboard
-            </a>
-          </div>
-
-          <div>
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-              Operations
-            </p>
-            <a href="/shipments" className="block rounded-lg bg-blue-600 px-3 py-2.5 text-sm font-medium text-white">
-              Shipments
-            </a>
-            {['China Warehouse', 'Tracking', 'Customers', 'Quotations & Orders', 'Domestic Delivery'].map((item) => (
-              <a key={item} href={item === 'Tracking' ? '/tracking' : '#'} className="mt-1 block rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">
-                {item}
-              </a>
-            ))}
-          </div>
-
-          <div>
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
-              Management
-            </p>
-            {user?.role === 'ADMIN_OWNER' && (
-              <a href="/branches" className="block rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">
-                Branches
-              </a>
-            )}
-            {!isStaff && (
-              <a href="/staff" className="mt-1 block rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">
-                Staff Management
-              </a>
-            )}
-            {user?.role === 'ADMIN_OWNER' && (
-              <a href="#" className="mt-1 block rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">
-                Settings
-              </a>
-            )}
-          </div>
-        </nav>
-
-        <div className="border-t border-white/10 px-6 py-5">
-          <p className="truncate text-sm font-medium">{user?.name || 'User'}</p>
-          <p className="mt-1 text-xs text-slate-400">
-            {user?.role === 'ADMIN_OWNER'
-              ? 'Admin / Owner'
-              : user?.role === 'BRANCH_MANAGER'
-                ? 'Branch Manager'
-                : 'Staff'}
-          </p>
-        </div>
-      </aside>
+      <AppSidebar
+        role={user?.role}
+        userName={user?.name}
+      />
 
       <main className="lg:ml-64">
         <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
           <div>
-            <p className="text-xs font-medium text-slate-400">Operations / Shipments</p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">Shipments</h2>
+            <p className="text-xs font-medium text-slate-400">
+              Operations / Shipments
+            </p>
+            <h2 className="mt-1 text-xl font-bold text-slate-900">
+              Shipments
+            </h2>
           </div>
 
           {!isStaff && (
@@ -489,14 +435,24 @@ function ShipmentsContent() {
           {error && (
             <div className="flex items-start justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               <span>{error}</span>
-              <button onClick={() => setError('')} aria-label="Dismiss error">×</button>
+              <button
+                onClick={() => setError('')}
+                aria-label="Dismiss error"
+              >
+                ×
+              </button>
             </div>
           )}
 
           {success && (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
               <span>{success}</span>
-              <button onClick={() => setSuccess('')} aria-label="Dismiss success">×</button>
+              <button
+                onClick={() => setSuccess('')}
+                aria-label="Dismiss success"
+              >
+                ×
+              </button>
             </div>
           )}
 
@@ -507,12 +463,17 @@ function ShipmentsContent() {
               { label: 'Processing', value: stats.processing, icon: '🏭' },
               { label: 'Delivered', value: stats.delivered, icon: '✓' },
             ].map((stat) => (
-              <div key={stat.label} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div
+                key={stat.label}
+                className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-slate-500">{stat.label}</p>
                   <span className="text-xl">{stat.icon}</span>
                 </div>
-                <p className="mt-3 text-3xl font-bold text-slate-900">{stat.value}</p>
+                <p className="mt-3 text-3xl font-bold text-slate-900">
+                  {stat.value}
+                </p>
               </div>
             ))}
           </section>
@@ -541,7 +502,9 @@ function ShipmentsContent() {
                 >
                   <option value="ALL">All statuses</option>
                   {Object.entries(STATUS_LABELS).map(([value, label]) => (
-                    <option key={value} value={value}>{label}</option>
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
                   ))}
                 </select>
 
@@ -562,7 +525,9 @@ function ShipmentsContent() {
             ) : filteredShipments.length === 0 ? (
               <div className="p-12 text-center">
                 <div className="text-4xl">📦</div>
-                <p className="mt-3 font-semibold text-slate-800">No shipments found</p>
+                <p className="mt-3 font-semibold text-slate-800">
+                  No shipments found
+                </p>
                 <p className="mt-1 text-sm text-slate-500">
                   Create a shipment or change your search filters.
                 </p>
@@ -582,38 +547,62 @@ function ShipmentsContent() {
                       <th className="px-5 py-4 font-semibold">Actions</th>
                     </tr>
                   </thead>
+
                   <tbody className="divide-y divide-slate-100">
                     {filteredShipments.map((shipment) => (
-                      <tr key={shipment._id} className="hover:bg-slate-50/70">
+                      <tr
+                        key={shipment._id}
+                        className="hover:bg-slate-50/70"
+                      >
                         <td className="whitespace-nowrap px-5 py-4 font-semibold text-blue-700">
                           {shipment.trackingNumber}
                         </td>
+
                         <td className="px-5 py-4">
-                          <p className="font-medium text-slate-800">{shipment.senderName}</p>
-                          <p className="mt-1 text-xs text-slate-500">{shipment.senderPhone}</p>
+                          <p className="font-medium text-slate-800">
+                            {shipment.senderName}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {shipment.senderPhone}
+                          </p>
                         </td>
+
                         <td className="px-5 py-4">
-                          <p className="font-medium text-slate-800">{shipment.receiverName}</p>
-                          <p className="mt-1 text-xs text-slate-500">{shipment.receiverPhone}</p>
+                          <p className="font-medium text-slate-800">
+                            {shipment.receiverName}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {shipment.receiverPhone}
+                          </p>
                         </td>
+
                         <td className="px-5 py-4 text-slate-600">
                           <p>{getBranchName(shipment.originBranchId)}</p>
                           <p className="my-1 text-xs text-slate-400">↓</p>
                           <p>{getBranchName(shipment.destinationBranchId)}</p>
                         </td>
+
                         <td className="whitespace-nowrap px-5 py-4 text-slate-600">
                           {shipment.weightKg} kg
                         </td>
+
                         <td className="px-5 py-4">
-                          <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[shipment.status] || 'bg-slate-100 text-slate-700'}`}>
+                          <span
+                            className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${
+                              STATUS_STYLES[shipment.status] ||
+                              'bg-slate-100 text-slate-700'
+                            }`}
+                          >
                             {STATUS_LABELS[shipment.status] || shipment.status}
                           </span>
                         </td>
+
                         <td className="whitespace-nowrap px-5 py-4 text-slate-500">
                           {shipment.createdAt
                             ? new Date(shipment.createdAt).toLocaleDateString()
                             : '—'}
                         </td>
+
                         <td className="whitespace-nowrap px-5 py-4">
                           <button
                             onClick={() => handleViewDetails(shipment._id)}
@@ -679,12 +668,17 @@ function ShipmentsContent() {
                   <p className="text-xs font-medium text-slate-500">
                     Tracking Number
                   </p>
+
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                     <h4 className="text-xl font-bold text-blue-700">
                       {selectedShipment.trackingNumber}
                     </h4>
 
-                    <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${STATUS_STYLES[selectedShipment.status]}`}>
+                    <span
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                        STATUS_STYLES[selectedShipment.status]
+                      }`}
+                    >
                       {STATUS_LABELS[selectedShipment.status]}
                     </span>
                   </div>
@@ -695,9 +689,18 @@ function ShipmentsContent() {
                     Sender Information
                   </h4>
                   <div className="grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
-                    <DetailField label="Name" value={selectedShipment.senderName} />
-                    <DetailField label="Phone" value={selectedShipment.senderPhone} />
-                    <DetailField label="Email" value={selectedShipment.senderEmail} />
+                    <DetailField
+                      label="Name"
+                      value={selectedShipment.senderName}
+                    />
+                    <DetailField
+                      label="Phone"
+                      value={selectedShipment.senderPhone}
+                    />
+                    <DetailField
+                      label="Email"
+                      value={selectedShipment.senderEmail}
+                    />
                   </div>
                 </section>
 
@@ -706,9 +709,18 @@ function ShipmentsContent() {
                     Receiver Information
                   </h4>
                   <div className="grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
-                    <DetailField label="Name" value={selectedShipment.receiverName} />
-                    <DetailField label="Phone" value={selectedShipment.receiverPhone} />
-                    <DetailField label="Email" value={selectedShipment.receiverEmail} />
+                    <DetailField
+                      label="Name"
+                      value={selectedShipment.receiverName}
+                    />
+                    <DetailField
+                      label="Phone"
+                      value={selectedShipment.receiverPhone}
+                    />
+                    <DetailField
+                      label="Email"
+                      value={selectedShipment.receiverEmail}
+                    />
                   </div>
                 </section>
 
@@ -753,6 +765,7 @@ function ShipmentsContent() {
                           : selectedShipment.createdBy
                       }
                     />
+
                     <DetailField
                       label="Assigned Staff"
                       value={
@@ -761,6 +774,7 @@ function ShipmentsContent() {
                           : selectedShipment.assignedTo || 'Not assigned'
                       }
                     />
+
                     <div className="sm:col-span-2">
                       <DetailField
                         label="Internal Notes"
@@ -896,7 +910,11 @@ function ShipmentsContent() {
 
                             <div className="min-w-0 flex-1 rounded-xl border border-slate-200 p-4">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[entry.status]}`}>
+                                <span
+                                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                                    STATUS_STYLES[entry.status]
+                                  }`}
+                                >
                                   {STATUS_LABELS[entry.status]}
                                 </span>
 
@@ -923,7 +941,8 @@ function ShipmentsContent() {
                 </section>
 
                 <div className="border-t border-slate-100 pt-4 text-xs text-slate-400">
-                  Created: {selectedShipment.createdAt
+                  Created:{' '}
+                  {selectedShipment.createdAt
                     ? new Date(selectedShipment.createdAt).toLocaleString()
                     : '—'}
                 </div>
@@ -938,11 +957,14 @@ function ShipmentsContent() {
           <div className="my-auto w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
               <div>
-                <h3 className="text-lg font-bold text-slate-900">Create Shipment</h3>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Create Shipment
+                </h3>
                 <p className="mt-1 text-sm text-slate-500">
                   Enter sender, receiver, package and route details.
                 </p>
               </div>
+
               <button
                 onClick={() => setShowCreateForm(false)}
                 className="rounded-lg px-3 py-2 text-xl text-slate-400 hover:bg-slate-100 hover:text-slate-700"
@@ -952,61 +974,139 @@ function ShipmentsContent() {
               </button>
             </div>
 
-            <form onSubmit={handleCreateShipment} className="space-y-6 p-6">
+            <form
+              onSubmit={handleCreateShipment}
+              className="space-y-6 p-6"
+            >
               <section>
-                <h4 className="mb-4 text-sm font-bold text-slate-800">Sender Information</h4>
+                <h4 className="mb-4 text-sm font-bold text-slate-800">
+                  Sender Information
+                </h4>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Sender Name" required>
-                    <input required maxLength={100} value={form.senderName} onChange={(e) => updateField('senderName', e.target.value)} className="form-input" placeholder="Full name" />
+                    <input
+                      required
+                      maxLength={100}
+                      value={form.senderName}
+                      onChange={(e) => updateField('senderName', e.target.value)}
+                      className="form-input"
+                      placeholder="Full name"
+                    />
                   </Field>
+
                   <Field label="Sender Phone" required>
-                    <input required maxLength={30} value={form.senderPhone} onChange={(e) => updateField('senderPhone', e.target.value)} className="form-input" placeholder="+86..." />
+                    <input
+                      required
+                      maxLength={30}
+                      value={form.senderPhone}
+                      onChange={(e) => updateField('senderPhone', e.target.value)}
+                      className="form-input"
+                      placeholder="+86..."
+                    />
                   </Field>
+
                   <Field label="Sender Email">
-                    <input type="email" maxLength={254} value={form.senderEmail} onChange={(e) => updateField('senderEmail', e.target.value)} className="form-input" placeholder="sender@example.com" />
+                    <input
+                      type="email"
+                      maxLength={254}
+                      value={form.senderEmail}
+                      onChange={(e) => updateField('senderEmail', e.target.value)}
+                      className="form-input"
+                      placeholder="sender@example.com"
+                    />
                   </Field>
                 </div>
               </section>
 
               <section className="border-t border-slate-100 pt-5">
-                <h4 className="mb-4 text-sm font-bold text-slate-800">Receiver Information</h4>
+                <h4 className="mb-4 text-sm font-bold text-slate-800">
+                  Receiver Information
+                </h4>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Receiver Name" required>
-                    <input required maxLength={100} value={form.receiverName} onChange={(e) => updateField('receiverName', e.target.value)} className="form-input" placeholder="Full name" />
+                    <input
+                      required
+                      maxLength={100}
+                      value={form.receiverName}
+                      onChange={(e) => updateField('receiverName', e.target.value)}
+                      className="form-input"
+                      placeholder="Full name"
+                    />
                   </Field>
+
                   <Field label="Receiver Phone" required>
-                    <input required maxLength={30} value={form.receiverPhone} onChange={(e) => updateField('receiverPhone', e.target.value)} className="form-input" placeholder="+880..." />
+                    <input
+                      required
+                      maxLength={30}
+                      value={form.receiverPhone}
+                      onChange={(e) => updateField('receiverPhone', e.target.value)}
+                      className="form-input"
+                      placeholder="+880..."
+                    />
                   </Field>
+
                   <Field label="Receiver Email">
-                    <input type="email" maxLength={254} value={form.receiverEmail} onChange={(e) => updateField('receiverEmail', e.target.value)} className="form-input" placeholder="receiver@example.com" />
+                    <input
+                      type="email"
+                      maxLength={254}
+                      value={form.receiverEmail}
+                      onChange={(e) => updateField('receiverEmail', e.target.value)}
+                      className="form-input"
+                      placeholder="receiver@example.com"
+                    />
                   </Field>
                 </div>
               </section>
 
               <section className="border-t border-slate-100 pt-5">
-                <h4 className="mb-4 text-sm font-bold text-slate-800">Shipment Route</h4>
+                <h4 className="mb-4 text-sm font-bold text-slate-800">
+                  Shipment Route
+                </h4>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Origin Branch" required>
-                    <select required value={form.originBranchId} onChange={(e) => updateField('originBranchId', e.target.value)} className="form-input">
+                    <select
+                      required
+                      value={form.originBranchId}
+                      onChange={(e) => updateField('originBranchId', e.target.value)}
+                      className="form-input"
+                    >
                       <option value="">Select origin branch</option>
                       {branches.map((branch) => (
-                        <option key={branch._id || branch.id} value={branch._id || branch.id}>
-                          {branch.name}{branch.city ? ` — ${branch.city}` : ''}
+                        <option
+                          key={branch._id || branch.id}
+                          value={branch._id || branch.id}
+                        >
+                          {branch.name}
+                          {branch.city ? ` — ${branch.city}` : ''}
                         </option>
                       ))}
                     </select>
                   </Field>
+
                   <Field label="Destination Branch" required>
-                    <select required value={form.destinationBranchId} onChange={(e) => updateField('destinationBranchId', e.target.value)} className="form-input">
+                    <select
+                      required
+                      value={form.destinationBranchId}
+                      onChange={(e) => updateField('destinationBranchId', e.target.value)}
+                      className="form-input"
+                    >
                       <option value="">Select destination branch</option>
                       {branches.map((branch) => (
-                        <option key={branch._id || branch.id} value={branch._id || branch.id}>
-                          {branch.name}{branch.city ? ` — ${branch.city}` : ''}
+                        <option
+                          key={branch._id || branch.id}
+                          value={branch._id || branch.id}
+                        >
+                          {branch.name}
+                          {branch.city ? ` — ${branch.city}` : ''}
                         </option>
                       ))}
                     </select>
                   </Field>
                 </div>
+
                 {branches.length === 0 && (
                   <p className="mt-2 text-xs text-amber-600">
                     No active branches are available for your account.
@@ -1015,23 +1115,60 @@ function ShipmentsContent() {
               </section>
 
               <section className="border-t border-slate-100 pt-5">
-                <h4 className="mb-4 text-sm font-bold text-slate-800">Package Information</h4>
+                <h4 className="mb-4 text-sm font-bold text-slate-800">
+                  Package Information
+                </h4>
+
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="Package Description" required>
-                    <input required maxLength={1000} value={form.packageDescription} onChange={(e) => updateField('packageDescription', e.target.value)} className="form-input" placeholder="Describe the package" />
+                    <input
+                      required
+                      maxLength={1000}
+                      value={form.packageDescription}
+                      onChange={(e) => updateField('packageDescription', e.target.value)}
+                      className="form-input"
+                      placeholder="Describe the package"
+                    />
                   </Field>
+
                   <Field label="Weight (KG)" required>
-                    <input required type="number" min="0.01" max="100000" step="0.01" value={form.weightKg} onChange={(e) => updateField('weightKg', e.target.value)} className="form-input" placeholder="0.00" />
+                    <input
+                      required
+                      type="number"
+                      min="0.01"
+                      max="100000"
+                      step="0.01"
+                      value={form.weightKg}
+                      onChange={(e) => updateField('weightKg', e.target.value)}
+                      className="form-input"
+                      placeholder="0.00"
+                    />
                   </Field>
+
                   <Field label="Declared Value">
-                    <input type="number" min="0" step="0.01" value={form.declaredValue} onChange={(e) => updateField('declaredValue', e.target.value)} className="form-input" placeholder="0.00" />
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={form.declaredValue}
+                      onChange={(e) => updateField('declaredValue', e.target.value)}
+                      className="form-input"
+                      placeholder="0.00"
+                    />
                   </Field>
                 </div>
               </section>
 
               <section className="border-t border-slate-100 pt-5">
                 <Field label="Internal Notes">
-                  <textarea maxLength={2000} rows={3} value={form.internalNotes} onChange={(e) => updateField('internalNotes', e.target.value)} className="form-input resize-y" placeholder="Internal notes (not visible to customers)" />
+                  <textarea
+                    maxLength={2000}
+                    rows={3}
+                    value={form.internalNotes}
+                    onChange={(e) => updateField('internalNotes', e.target.value)}
+                    className="form-input resize-y"
+                    placeholder="Internal notes (not visible to customers)"
+                  />
                 </Field>
               </section>
 
@@ -1043,6 +1180,7 @@ function ShipmentsContent() {
                 >
                   Cancel
                 </button>
+
                 <button
                   type="submit"
                   disabled={submitting || branches.length < 2}
