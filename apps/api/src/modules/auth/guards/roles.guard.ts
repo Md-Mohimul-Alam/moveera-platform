@@ -41,8 +41,8 @@ export class RolesGuard implements CanActivate {
     const user = await this.usersService.findById(userId);
 
     if (!user || !user.isActive) {
-      throw new ForbiddenException(
-        'User is inactive or unavailable',
+      throw new UnauthorizedException(
+        'User session is no longer valid',
       );
     }
 
