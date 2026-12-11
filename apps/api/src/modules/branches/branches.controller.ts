@@ -55,4 +55,10 @@ export class BranchesController {
   deactivate(@Param('id') id: string) {
     return this.branchesService.deactivate(id);
   }
+  
+  @Patch(':id/activate')
+  @Roles('ADMIN_OWNER')
+  activate(@Param('id') id: string) {
+    return this.branchesService.activate(id);
+  }
 }

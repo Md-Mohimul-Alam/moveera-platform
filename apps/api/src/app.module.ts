@@ -10,6 +10,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { BranchesModule } from './modules/branches/branches.module';
+import { ShipmentsModule } from './modules/shipments/shipments.module';
 import { RolesGuard } from './modules/auth/guards/roles.guard';
 
 @Module({
@@ -31,6 +32,7 @@ import { RolesGuard } from './modules/auth/guards/roles.guard';
     AuthModule,
     UsersModule,
     BranchesModule,
+    ShipmentsModule,
   ],
 
   controllers: [AppController],

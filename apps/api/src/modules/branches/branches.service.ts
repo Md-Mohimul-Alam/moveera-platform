@@ -99,7 +99,7 @@ export class BranchesService {
     return branch;
   }
 
-  async deactivate(id: string): Promise<BranchDocument> {
+   async deactivate(id: string): Promise<BranchDocument> {
     const branch = await this.branchModel
       .findByIdAndUpdate(
         id,
@@ -114,4 +114,22 @@ export class BranchesService {
 
     return branch;
   }
+
+  async activate(id: string): Promise<BranchDocument> {
+    const branch = await this.branchModel
+      .findByIdAndUpdate(
+        id,
+        { isActive: true },
+        { new: true },
+      )
+      .exec();
+
+    if (!branch) {
+      throw new NotFoundException('Branch not found');
+    }
+
+    return branch;
+  }
 }
+  
+

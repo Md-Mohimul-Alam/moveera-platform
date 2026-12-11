@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -98,6 +99,8 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
       return <svg {...common}><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" /></svg>;
     case 'ban':
       return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="m5.6 5.6 12.8 12.8" /></svg>;
+    case 'check-circle':
+      return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="m8 12 2.5 2.5L16 9" /></svg>;
     default:
       return <svg {...common}><circle cx="12" cy="12" r="9" /></svg>;
   }
@@ -249,6 +252,28 @@ function BranchManagementContent() {
     }
   }
 
+  async function activateBranch(branch: Branch) {
+    const confirmed = window.confirm(
+      `Are you sure you want to reactivate "${branch.name}"?`,
+    );
+
+    if (!confirmed) return;
+
+    setError('');
+    setSuccess('');
+
+    try {
+      await apiRequest<Branch>(`/branches/${branch._id}/activate`, {
+        method: 'PATCH',
+      });
+
+      setSuccess(`${branch.name} has been reactivated.`);
+      await loadBranches();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  }
+
   if (!user) return null;
 
   if (user.role !== 'ADMIN_OWNER') {
@@ -280,7 +305,6 @@ function BranchManagementContent() {
 
   return (
     <div className="min-h-screen bg-[#f6f8fc] text-slate-800">
-      {/* Dashboard sidebar */}
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[250px] flex-col bg-[#111c35] text-white lg:flex">
         <div className="flex h-[78px] items-center gap-3 border-b border-white/10 px-6">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-500 text-lg font-black">
@@ -335,7 +359,6 @@ function BranchManagementContent() {
         </div>
       </aside>
 
-      {/* Main dashboard workspace */}
       <main className="min-h-screen lg:ml-[250px]">
         <header className="sticky top-0 z-10 flex h-[78px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-8">
           <div>
@@ -397,7 +420,6 @@ function BranchManagementContent() {
             </button>
           </div>
 
-          {/* Branch statistics */}
           <section className="mb-6 grid gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40">
               <p className="text-xs font-medium text-slate-500">Total Branches</p>
@@ -436,7 +458,6 @@ function BranchManagementContent() {
             </div>
           )}
 
-          {/* Create / Edit form */}
           <section className="mb-6 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-5 sm:px-6">
               <div>
@@ -549,7 +570,6 @@ function BranchManagementContent() {
             </form>
           </section>
 
-          {/* Branch list */}
           <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6">
               <div>
@@ -657,7 +677,7 @@ function BranchManagementContent() {
                               Edit
                             </button>
 
-                            {branch.isActive && (
+                            {branch.isActive ? (
                               <button
                                 type="button"
                                 onClick={() => void deactivateBranch(branch)}
@@ -665,6 +685,15 @@ function BranchManagementContent() {
                               >
                                 <Icon name="ban" size={13} />
                                 Deactivate
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void activateBranch(branch)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                              >
+                                <Icon name="check-circle" size={13} />
+                                Reactivate
                               </button>
                             )}
                           </div>

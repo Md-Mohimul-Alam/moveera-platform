@@ -133,14 +133,15 @@ function DashboardContent() {
   };
 
   const roleLabel = roleLabels[user.role];
+
   const visibleNavigation = navigation
-  .map((group) => ({
-    ...group,
-    items: group.items.filter((item) =>
-      item.roles.includes(user.role),
-    ),
-  }))
-  .filter((group) => group.items.length > 0);
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) =>
+        item.roles.includes(user.role),
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <div className="min-h-screen bg-[#f6f8fc] text-slate-800">
@@ -162,14 +163,18 @@ function DashboardContent() {
                   <a
                     key={item.label}
                     href={
-                      item.label === "Branches"
-                        ? "/branches"
-                        : item.label === "Staff Management"
-                          ? "/staff"
-                          : item.label === "Dashboard"
-                            ? "/"
-                            : "#"
-                    } className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${item.label === "Dashboard" ? "bg-blue-600 text-white shadow-lg shadow-blue-950/20" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}>
+                      item.label === "Shipments"
+                        ? "/shipments"
+                        : item.label === "Branches"
+                          ? "/branches"
+                          : item.label === "Staff Management"
+                            ? "/staff"
+                            : item.label === "Dashboard"
+                              ? "/"
+                              : "#"
+                    }
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${item.label === "Dashboard" ? "bg-blue-600 text-white shadow-lg shadow-blue-950/20" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}
+                  >
                     <Icon name={item.icon} size={18} />
                     <span className="flex-1">{item.label}</span>
                     {"count" in item && <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px]">{item.count}</span>}
@@ -233,9 +238,13 @@ function DashboardContent() {
               <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Welcome back</h2>
               <p className="mt-1 text-sm text-slate-500">Here&apos;s what&apos;s happening across your logistics operations.</p>
             </div>
-            <button className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700">
+
+            <a
+              href="/shipments"
+              className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
+            >
               + Create Shipment
-            </button>
+            </a>
           </div>
 
           <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
@@ -323,7 +332,12 @@ function DashboardContent() {
                   <h3 className="text-sm font-bold text-slate-900">Recent Shipments</h3>
                   <p className="mt-1 text-xs text-slate-400">Latest shipment activity</p>
                 </div>
-                <a href="#" className="text-xs font-semibold text-blue-600 hover:text-blue-700">View all shipments →</a>
+                <a
+                  href="/shipments"
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                >
+                  View all shipments →
+                </a>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[650px] text-left">
