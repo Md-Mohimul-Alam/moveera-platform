@@ -65,6 +65,28 @@ export class UsersController {
     return actor;
   }
 
+
+  @Get('available-branches')
+  async findAvailableBranches(@Req() request: Request) {
+    const actor = await this.getActor(request);
+    const branches = await this.branchesService.findActive();
+
+    const accessibleBranches =
+      actor.role === 'ADMIN_OWNER'
+        ? branches
+        : branches.filter((branch) =>
+            actor.branchIds.some(
+              (id) => id.toString() === branch._id.toString(),
+            ),
+          );
+
+    return {
+      success: true,
+      data: accessibleBranches,
+    };
+  }
+
+
   private async validateBranchAssignments(branchIds: string[]) {
     for (const branchId of branchIds) {
       const branch =

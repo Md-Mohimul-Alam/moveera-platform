@@ -159,7 +159,17 @@ function DashboardContent() {
               <p className="mb-3 px-3 text-[10px] font-bold tracking-[0.16em] text-slate-500">{group.section}</p>
               <div className="space-y-1">
                 {group.items.map((item) => (
-                  <a key={item.label} href="#" className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${item.label === "Dashboard" ? "bg-blue-600 text-white shadow-lg shadow-blue-950/20" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}>
+                  <a
+                    key={item.label}
+                    href={
+                      item.label === "Branches"
+                        ? "/branches"
+                        : item.label === "Staff Management"
+                          ? "/staff"
+                          : item.label === "Dashboard"
+                            ? "/"
+                            : "#"
+                    } className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${item.label === "Dashboard" ? "bg-blue-600 text-white shadow-lg shadow-blue-950/20" : "text-slate-300 hover:bg-white/5 hover:text-white"}`}>
                     <Icon name={item.icon} size={18} />
                     <span className="flex-1">{item.label}</span>
                     {"count" in item && <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px]">{item.count}</span>}
