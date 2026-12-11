@@ -2,6 +2,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import type { ShipmentStatus, ApiResponse } from '@moveera/shared';
 
 import { apiRequest } from '@/lib/api';
@@ -17,22 +18,15 @@ interface Branch {
   isActive?: boolean;
 }
 
-interface User {
-  id: string;
-  name: string;
-  email: string;
-  role: 'ADMIN_OWNER' | 'BRANCH_MANAGER' | 'STAFF';
-  branchIds: string[];
-  isActive: boolean;
-}
-
 interface Shipment {
   _id: string;
   trackingNumber: string;
   senderName: string;
   senderPhone: string;
+  senderEmail?: string;
   receiverName: string;
   receiverPhone: string;
+  receiverEmail?: string;
   originBranchId: Branch | string;
   destinationBranchId: Branch | string;
   packageDescription: string;
@@ -41,6 +35,26 @@ interface Shipment {
   status: ShipmentStatus;
   internalNotes?: string;
   createdAt?: string;
+  updatedAt?: string;
+}
+
+interface ShipmentDetail extends Shipment {
+  createdBy?: {
+    name: string;
+    email?: string;
+  } | string;
+  assignedTo?: {
+    name: string;
+    email?: string;
+  } | string | null;
+  statusHistory?: {
+    status: ShipmentStatus;
+    note?: string;
+    changedAt: string;
+    updatedBy?: {
+      name: string;
+    } | string;
+  }[];
 }
 
 interface CreateShipmentForm {
@@ -90,6 +104,21 @@ const STATUS_LABELS: Record<ShipmentStatus, string> = {
   FAILED_DELIVERY: 'Failed Delivery',
 };
 
+const ALL_STATUSES = Object.keys(STATUS_LABELS) as ShipmentStatus[];
+
+const STAFF_STATUSES: ShipmentStatus[] = [
+  'RECEIVED_AT_CHINA_WAREHOUSE',
+  'PROCESSING',
+  'IN_TRANSIT',
+  'ARRIVED_IN_BANGLADESH',
+  'OUT_FOR_DELIVERY',
+  'DELIVERED',
+  'DELAYED',
+  'RETURNED',
+  'HELD',
+  'FAILED_DELIVERY',
+];
+
 const STATUS_STYLES: Record<ShipmentStatus, string> = {
   QUOTATION_REQUESTED: 'bg-slate-100 text-slate-700',
   QUOTATION_PREPARED: 'bg-blue-100 text-blue-700',
@@ -106,9 +135,6 @@ const STATUS_STYLES: Record<ShipmentStatus, string> = {
   HELD: 'bg-yellow-100 text-yellow-700',
   FAILED_DELIVERY: 'bg-red-100 text-red-700',
 };
-
-const getId = (value: Branch | string) =>
-  typeof value === 'string' ? value : value?._id || value?.id || '';
 
 const getBranchName = (value: Branch | string) =>
   typeof value === 'string'
@@ -147,30 +173,56 @@ function ShipmentsContent() {
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [form, setForm] = useState<CreateShipmentForm>(INITIAL_FORM);
 
+  const [selectedShipment, setSelectedShipment] =
+    useState<ShipmentDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState('');
+
+  const [statusDraft, setStatusDraft] =
+    useState<ShipmentStatus>('QUOTATION_REQUESTED');
+  const [statusNote, setStatusNote] = useState('');
+  const [statusUpdating, setStatusUpdating] = useState(false);
+  const [statusUpdateError, setStatusUpdateError] = useState('');
+  const [statusUpdateSuccess, setStatusUpdateSuccess] = useState('');
+
   const isStaff = user?.role === 'STAFF';
+
+  const availableStatuses = isStaff
+    ? STAFF_STATUSES
+    : ALL_STATUSES;
 
   const loadData = useCallback(async () => {
     setLoading(true);
     setError('');
 
     try {
-      const [shipmentResult, branchResult] = await Promise.all([
-        apiRequest<ApiResponse<Shipment[]>>('/shipments'),
-        apiRequest<ApiResponse<Branch[]>>('/users/available-branches'),
-      ]);
+      const shipmentResult =
+        await apiRequest<ApiResponse<Shipment[]>>('/shipments');
 
       setShipments(unwrap(shipmentResult) || []);
-      setBranches(unwrap(branchResult) || []);
+
+      if (user?.role === 'STAFF') {
+        setBranches([]);
+      } else {
+        const branchResult =
+          await apiRequest<ApiResponse<Branch[]>>(
+            '/users/available-branches',
+          );
+
+        setBranches(unwrap(branchResult) || []);
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.role]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    if (user) {
+      loadData();
+    }
+  }, [user, loadData]);
 
   const filteredShipments = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -212,8 +264,90 @@ function ShipmentsContent() {
     }));
   }
 
+  async function handleViewDetails(shipmentId: string) {
+    setSelectedShipment(null);
+    setDetailError('');
+    setDetailLoading(true);
+
+    setStatusUpdateError('');
+    setStatusUpdateSuccess('');
+    setStatusNote('');
+
+    try {
+      const result = await apiRequest<ApiResponse<ShipmentDetail>>(
+        `/shipments/${shipmentId}`,
+      );
+
+      const shipment = unwrap(result);
+
+      setSelectedShipment(shipment);
+      setStatusDraft(shipment.status);
+    } catch (err) {
+      setDetailError(getErrorMessage(err));
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function handleUpdateStatus(
+    event: FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+
+    if (!selectedShipment || statusUpdating) {
+      return;
+    }
+
+    if (statusDraft === selectedShipment.status) {
+      setStatusUpdateError('Please select a different status.');
+      return;
+    }
+
+    setStatusUpdating(true);
+    setStatusUpdateError('');
+    setStatusUpdateSuccess('');
+
+    try {
+      const result = await apiRequest<ApiResponse<ShipmentDetail>>(
+        `/shipments/${selectedShipment._id}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            status: statusDraft,
+            ...(statusNote.trim()
+              ? { note: statusNote.trim() }
+              : {}),
+          }),
+        },
+      );
+
+      const updatedShipment = unwrap(result);
+
+      setSelectedShipment(updatedShipment);
+      setStatusDraft(updatedShipment.status);
+      setStatusNote('');
+      setStatusUpdateSuccess('Shipment status updated successfully.');
+
+      setShipments((previous) =>
+        previous.map((shipment) =>
+          shipment._id === updatedShipment._id
+            ? {
+                ...shipment,
+                status: updatedShipment.status,
+                updatedAt: updatedShipment.updatedAt,
+              }
+            : shipment,
+        ),
+      );
+    } catch (err) {
+      setStatusUpdateError(getErrorMessage(err));
+    } finally {
+      setStatusUpdating(false);
+    }
+  }
+
   async function handleCreateShipment(
-    event: React.FormEvent<HTMLFormElement>,
+    event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault();
     setError('');
@@ -290,7 +424,7 @@ function ShipmentsContent() {
               Shipments
             </a>
             {['China Warehouse', 'Tracking', 'Customers', 'Quotations & Orders', 'Domestic Delivery'].map((item) => (
-              <a key={item} href="#" className="mt-1 block rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">
+              <a key={item} href={item === 'Tracking' ? '/tracking' : '#'} className="mt-1 block rounded-lg px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">
                 {item}
               </a>
             ))}
@@ -337,16 +471,18 @@ function ShipmentsContent() {
             <h2 className="mt-1 text-xl font-bold text-slate-900">Shipments</h2>
           </div>
 
-          <button
-            onClick={() => {
-              setError('');
-              setSuccess('');
-              setShowCreateForm(true);
-            }}
-            className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
-          >
-            + Create Shipment
-          </button>
+          {!isStaff && (
+            <button
+              onClick={() => {
+                setError('');
+                setSuccess('');
+                setShowCreateForm(true);
+              }}
+              className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+            >
+              + Create Shipment
+            </button>
+          )}
         </header>
 
         <div className="space-y-6 p-5 sm:p-8">
@@ -433,7 +569,7 @@ function ShipmentsContent() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1050px] text-left text-sm">
+                <table className="w-full min-w-[1150px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
                       <th className="px-5 py-4 font-semibold">Tracking Number</th>
@@ -443,6 +579,7 @@ function ShipmentsContent() {
                       <th className="px-5 py-4 font-semibold">Weight</th>
                       <th className="px-5 py-4 font-semibold">Status</th>
                       <th className="px-5 py-4 font-semibold">Created</th>
+                      <th className="px-5 py-4 font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -477,6 +614,14 @@ function ShipmentsContent() {
                             ? new Date(shipment.createdAt).toLocaleDateString()
                             : '—'}
                         </td>
+                        <td className="whitespace-nowrap px-5 py-4">
+                          <button
+                            onClick={() => handleViewDetails(shipment._id)}
+                            className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                          >
+                            View Details
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -490,6 +635,303 @@ function ShipmentsContent() {
           </section>
         </div>
       </main>
+
+      {(detailLoading || selectedShipment || detailError) && (
+        <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:p-8">
+          <div className="my-auto w-full max-w-3xl rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-200 px-6 py-5">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">
+                  Shipment Details
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  Full shipment information and status history
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setSelectedShipment(null);
+                  setDetailError('');
+                  setStatusUpdateError('');
+                  setStatusUpdateSuccess('');
+                }}
+                className="rounded-lg px-3 py-2 text-xl text-slate-400 hover:bg-slate-100"
+                aria-label="Close details"
+              >
+                ×
+              </button>
+            </div>
+
+            {detailLoading ? (
+              <div className="p-12 text-center text-sm text-slate-500">
+                Loading shipment details...
+              </div>
+            ) : detailError ? (
+              <div className="p-6">
+                <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  {detailError}
+                </p>
+              </div>
+            ) : selectedShipment ? (
+              <div className="max-h-[75vh] space-y-6 overflow-y-auto p-6">
+                <div className="rounded-xl bg-slate-50 p-5">
+                  <p className="text-xs font-medium text-slate-500">
+                    Tracking Number
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                    <h4 className="text-xl font-bold text-blue-700">
+                      {selectedShipment.trackingNumber}
+                    </h4>
+
+                    <span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${STATUS_STYLES[selectedShipment.status]}`}>
+                      {STATUS_LABELS[selectedShipment.status]}
+                    </span>
+                  </div>
+                </div>
+
+                <section>
+                  <h4 className="mb-3 text-sm font-bold text-slate-900">
+                    Sender Information
+                  </h4>
+                  <div className="grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
+                    <DetailField label="Name" value={selectedShipment.senderName} />
+                    <DetailField label="Phone" value={selectedShipment.senderPhone} />
+                    <DetailField label="Email" value={selectedShipment.senderEmail} />
+                  </div>
+                </section>
+
+                <section>
+                  <h4 className="mb-3 text-sm font-bold text-slate-900">
+                    Receiver Information
+                  </h4>
+                  <div className="grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
+                    <DetailField label="Name" value={selectedShipment.receiverName} />
+                    <DetailField label="Phone" value={selectedShipment.receiverPhone} />
+                    <DetailField label="Email" value={selectedShipment.receiverEmail} />
+                  </div>
+                </section>
+
+                <section>
+                  <h4 className="mb-3 text-sm font-bold text-slate-900">
+                    Route & Package
+                  </h4>
+                  <div className="grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
+                    <DetailField
+                      label="Origin"
+                      value={getBranchName(selectedShipment.originBranchId)}
+                    />
+                    <DetailField
+                      label="Destination"
+                      value={getBranchName(selectedShipment.destinationBranchId)}
+                    />
+                    <DetailField
+                      label="Package Description"
+                      value={selectedShipment.packageDescription}
+                    />
+                    <DetailField
+                      label="Weight"
+                      value={`${selectedShipment.weightKg} kg`}
+                    />
+                    <DetailField
+                      label="Declared Value"
+                      value={String(selectedShipment.declaredValue ?? 0)}
+                    />
+                  </div>
+                </section>
+
+                <section>
+                  <h4 className="mb-3 text-sm font-bold text-slate-900">
+                    Assignment & Notes
+                  </h4>
+                  <div className="grid gap-4 rounded-xl border border-slate-200 p-4 sm:grid-cols-2">
+                    <DetailField
+                      label="Created By"
+                      value={
+                        typeof selectedShipment.createdBy === 'object'
+                          ? selectedShipment.createdBy?.name
+                          : selectedShipment.createdBy
+                      }
+                    />
+                    <DetailField
+                      label="Assigned Staff"
+                      value={
+                        typeof selectedShipment.assignedTo === 'object'
+                          ? selectedShipment.assignedTo?.name
+                          : selectedShipment.assignedTo || 'Not assigned'
+                      }
+                    />
+                    <div className="sm:col-span-2">
+                      <DetailField
+                        label="Internal Notes"
+                        value={selectedShipment.internalNotes}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section>
+                  <h4 className="mb-3 text-sm font-bold text-slate-900">
+                    Update Shipment Status
+                  </h4>
+
+                  <form
+                    onSubmit={handleUpdateStatus}
+                    className="space-y-4 rounded-xl border border-slate-200 p-4"
+                  >
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold text-slate-600">
+                        New Status
+                      </label>
+
+                      <select
+                        value={statusDraft}
+                        onChange={(event) => {
+                          setStatusDraft(event.target.value as ShipmentStatus);
+                          setStatusUpdateError('');
+                          setStatusUpdateSuccess('');
+                        }}
+                        disabled={statusUpdating}
+                        className="form-input"
+                        required
+                      >
+                        {!availableStatuses.includes(selectedShipment.status) && (
+                          <option value={selectedShipment.status} disabled>
+                            Current: {STATUS_LABELS[selectedShipment.status]}
+                          </option>
+                        )}
+
+                        {availableStatuses.map((status) => (
+                          <option key={status} value={status}>
+                            {STATUS_LABELS[status]}
+                          </option>
+                        ))}
+                      </select>
+
+                      {isStaff && (
+                        <p className="mt-2 text-xs text-slate-500">
+                          Staff can update operational shipment statuses only.
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-2 block text-xs font-semibold text-slate-600">
+                        Update Note (Optional)
+                      </label>
+
+                      <textarea
+                        value={statusNote}
+                        onChange={(event) => setStatusNote(event.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        disabled={statusUpdating}
+                        className="form-input resize-y"
+                        placeholder="Add a note about this status update..."
+                      />
+
+                      <p className="mt-1 text-right text-xs text-slate-400">
+                        {statusNote.length}/500
+                      </p>
+                    </div>
+
+                    {statusUpdateError && (
+                      <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+                        {statusUpdateError}
+                      </p>
+                    )}
+
+                    {statusUpdateSuccess && (
+                      <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-700">
+                        {statusUpdateSuccess}
+                      </p>
+                    )}
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={
+                          statusUpdating ||
+                          statusDraft === selectedShipment.status
+                        }
+                        className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {statusUpdating ? 'Updating...' : 'Update Status'}
+                      </button>
+                    </div>
+                  </form>
+                </section>
+
+                <section>
+                  <h4 className="mb-4 text-sm font-bold text-slate-900">
+                    Status History
+                  </h4>
+
+                  {!selectedShipment.statusHistory?.length ? (
+                    <p className="rounded-xl border border-slate-200 p-5 text-sm text-slate-500">
+                      No status history available.
+                    </p>
+                  ) : (
+                    <div className="space-y-0">
+                      {selectedShipment.statusHistory.map((entry, index) => {
+                        const updatedBy =
+                          typeof entry.updatedBy === 'object'
+                            ? entry.updatedBy?.name
+                            : entry.updatedBy;
+
+                        const historyLength =
+                          selectedShipment.statusHistory?.length || 0;
+
+                        return (
+                          <div
+                            key={`${entry.changedAt}-${index}`}
+                            className="relative flex gap-4 pb-6"
+                          >
+                            <div className="relative flex flex-col items-center">
+                              <span className="z-10 mt-1 h-3 w-3 rounded-full border-2 border-blue-600 bg-white" />
+                              {index !== historyLength - 1 && (
+                                <span className="absolute top-4 h-full w-px bg-slate-200" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 rounded-xl border border-slate-200 p-4">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[entry.status]}`}>
+                                  {STATUS_LABELS[entry.status]}
+                                </span>
+
+                                <span className="text-xs text-slate-400">
+                                  {new Date(entry.changedAt).toLocaleString()}
+                                </span>
+                              </div>
+
+                              {entry.note && (
+                                <p className="mt-3 text-sm text-slate-700">
+                                  {entry.note}
+                                </p>
+                              )}
+
+                              <p className="mt-2 text-xs text-slate-400">
+                                Updated by: {updatedBy || 'Unknown'}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
+                <div className="border-t border-slate-100 pt-4 text-xs text-slate-400">
+                  Created: {selectedShipment.createdAt
+                    ? new Date(selectedShipment.createdAt).toLocaleString()
+                    : '—'}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       {showCreateForm && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/50 p-4 sm:p-8">
@@ -654,6 +1096,23 @@ function Field({
       </span>
       {children}
     </label>
+  );
+}
+
+function DetailField({
+  label,
+  value,
+}: {
+  label: string;
+  value?: string | number | null;
+}) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-slate-400">{label}</p>
+      <p className="mt-1 break-words text-sm font-medium text-slate-800">
+        {value || '—'}
+      </p>
+    </div>
   );
 }
 

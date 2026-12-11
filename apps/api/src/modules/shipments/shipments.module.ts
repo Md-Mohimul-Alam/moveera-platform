@@ -1,9 +1,10 @@
-
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { ShipmentsController } from './shipments.controller';
+import { PublicTrackingController } from './public-tracking.controller';
 import { ShipmentsService } from './shipments.service';
+
 import {
   Shipment,
   ShipmentSchema,
@@ -23,7 +24,10 @@ import { UsersModule } from '../users/users.module';
     BranchesModule,
     UsersModule,
   ],
-  controllers: [ShipmentsController],
+  controllers: [
+    ShipmentsController,
+    PublicTrackingController,
+  ],
   providers: [ShipmentsService],
   exports: [ShipmentsService],
 })

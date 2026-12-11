@@ -3,7 +3,12 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 import type { ShipmentStatus } from '@moveera/shared';
 
-export type ShipmentDocument = HydratedDocument<Shipment>;
+export type ShipmentDocument = HydratedDocument<
+  Shipment & {
+    createdAt: Date;
+    updatedAt: Date;
+  }
+>;
 
 @Schema({ _id: false })
 export class ShipmentStatusHistory {

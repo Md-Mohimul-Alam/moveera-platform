@@ -1,4 +1,3 @@
-
 import {
   BadRequestException,
   ForbiddenException,
@@ -173,6 +172,66 @@ export class ShipmentsService {
       .populate('assignedTo', 'name email')
       .sort({ createdAt: -1 })
       .exec();
+  }
+
+  // Public tracking lookup.
+  // Only returns customer-safe shipment information.
+  async trackPublic(trackingNumber: string) {
+    const normalizedTrackingNumber = trackingNumber
+      .trim()
+      .toUpperCase();
+
+    const shipment = await this.shipmentModel
+      .findOne({
+        trackingNumber: normalizedTrackingNumber,
+      })
+      .select(
+        'trackingNumber status originBranchId destinationBranchId createdAt updatedAt statusHistory',
+      )
+      .populate('originBranchId', 'name code city')
+      .populate('destinationBranchId', 'name code city')
+      .exec();
+
+    if (!shipment) {
+      throw new NotFoundException('Shipment not found');
+    }
+
+    const origin = shipment.originBranchId as unknown as {
+      name: string;
+      code: string;
+      city?: string;
+    };
+
+    const destination = shipment.destinationBranchId as unknown as {
+      name: string;
+      code: string;
+      city?: string;
+    };
+
+    return {
+      trackingNumber: shipment.trackingNumber,
+      status: shipment.status,
+      origin: origin
+        ? {
+            name: origin.name,
+            code: origin.code,
+            city: origin.city,
+          }
+        : null,
+      destination: destination
+        ? {
+            name: destination.name,
+            code: destination.code,
+            city: destination.city,
+          }
+        : null,
+      createdAt: shipment.createdAt,
+      updatedAt: shipment.updatedAt,
+      statusHistory: shipment.statusHistory.map((entry) => ({
+        status: entry.status,
+        changedAt: entry.changedAt,
+      })),
+    };
   }
 
   async findById(
