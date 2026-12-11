@@ -1,5 +1,9 @@
 
+'use client';
+
 import type { ShipmentStatus } from "@moveera/shared";
+import { useAuth } from "@/context/AuthContext";
+import ProtectedRoute from "@/components/ProtectedRoute";
 
 const stats = [
   { label: "Total Shipments", value: "1,284", change: "+12.8%", note: "vs. last month", icon: "box", color: "blue" },
@@ -30,24 +34,29 @@ const activities = [
 ];
 
 const navigation = [
-  { section: "OVERVIEW", items: [{ label: "Dashboard", icon: "grid" }] },
+  {
+    section: "OVERVIEW",
+    items: [
+      { label: "Dashboard", icon: "grid", roles: ["ADMIN_OWNER", "BRANCH_MANAGER", "STAFF"] },
+    ],
+  },
   {
     section: "OPERATIONS",
     items: [
-      { label: "Shipments", icon: "box", count: "24" },
-      { label: "China Warehouse", icon: "warehouse" },
-      { label: "Tracking", icon: "route" },
-      { label: "Customers", icon: "users" },
-      { label: "Quotations & Orders", icon: "file" },
-      { label: "Domestic Delivery", icon: "truck" },
+      { label: "Shipments", icon: "box", count: "24", roles: ["ADMIN_OWNER", "BRANCH_MANAGER", "STAFF"] },
+      { label: "China Warehouse", icon: "warehouse", roles: ["ADMIN_OWNER", "BRANCH_MANAGER", "STAFF"] },
+      { label: "Tracking", icon: "route", roles: ["ADMIN_OWNER", "BRANCH_MANAGER", "STAFF"] },
+      { label: "Customers", icon: "users", roles: ["ADMIN_OWNER", "BRANCH_MANAGER"] },
+      { label: "Quotations & Orders", icon: "file", roles: ["ADMIN_OWNER", "BRANCH_MANAGER"] },
+      { label: "Domestic Delivery", icon: "truck", roles: ["ADMIN_OWNER", "BRANCH_MANAGER", "STAFF"] },
     ],
   },
   {
     section: "MANAGEMENT",
     items: [
-      { label: "Branches", icon: "building" },
-      { label: "Staff Management", icon: "user" },
-      { label: "Settings", icon: "settings" },
+      { label: "Branches", icon: "building", roles: ["ADMIN_OWNER"] },
+      { label: "Staff Management", icon: "user", roles: ["ADMIN_OWNER", "BRANCH_MANAGER"] },
+      { label: "Settings", icon: "settings", roles: ["ADMIN_OWNER"] },
     ],
   },
 ];
@@ -105,7 +114,34 @@ function StatusBadge({ status }: { status: ShipmentStatus }) {
   );
 }
 
-export default function Home() {
+function DashboardContent() {
+  const { user, logout } = useAuth();
+
+  if (!user) return null;
+
+  const initials = user.name
+    .split(" ")
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
+  const roleLabels = {
+    ADMIN_OWNER: "Admin / Owner",
+    BRANCH_MANAGER: "Branch Manager",
+    STAFF: "Staff",
+  };
+
+  const roleLabel = roleLabels[user.role];
+  const visibleNavigation = navigation
+  .map((group) => ({
+    ...group,
+    items: group.items.filter((item) =>
+      item.roles.includes(user.role),
+    ),
+  }))
+  .filter((group) => group.items.length > 0);
+
   return (
     <div className="min-h-screen bg-[#f6f8fc] text-slate-800">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[250px] flex-col bg-[#111c35] text-white lg:flex">
@@ -118,7 +154,7 @@ export default function Home() {
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-6">
-          {navigation.map((group) => (
+          {visibleNavigation.map((group) => (
             <div key={group.section} className="mb-7">
               <p className="mb-3 px-3 text-[10px] font-bold tracking-[0.16em] text-slate-500">{group.section}</p>
               <div className="space-y-1">
@@ -136,10 +172,10 @@ export default function Home() {
 
         <div className="border-t border-white/10 p-4">
           <div className="flex items-center gap-3 rounded-xl bg-white/5 p-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/20 text-sm font-bold text-blue-300">A</div>
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-500/20 text-sm font-bold text-blue-300">{initials}</div>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold">Admin / Owner</p>
-              <p className="text-[10px] text-slate-400">Full access</p>
+              <p className="truncate text-xs font-semibold">{user.name}</p>
+              <p className="text-[10px] text-slate-400">{roleLabel}</p>
             </div>
             <Icon name="settings" size={16} />
           </div>
@@ -163,11 +199,12 @@ export default function Home() {
               <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full border-2 border-white bg-red-500" />
             </button>
             <div className="flex items-center gap-2 border-l border-slate-200 pl-3 sm:pl-5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9efff] text-xs font-bold text-blue-700">MO</div>
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9efff] text-xs font-bold text-blue-700">{initials}</div>
               <div className="hidden sm:block">
-                <p className="text-xs font-semibold text-slate-800">Admin / Owner</p>
-                <p className="text-[10px] text-slate-400">MOVEERA</p>
+                <p className="text-xs font-semibold text-slate-800">{user.name}</p>
+                <p className="text-[10px] text-slate-400">{roleLabel}</p>
               </div>
+              <button onClick={() => void logout()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">Logout</button>
             </div>
           </div>
         </header>
@@ -175,7 +212,14 @@ export default function Home() {
         <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-sm text-slate-500">Wednesday, 10 December 2026</p>
+              <p className="text-sm text-slate-500">
+                {new Date().toLocaleDateString("en-GB", {
+                  weekday: "long",
+                  day: "2-digit",
+                  month: "long",
+                  year: "numeric",
+                })}
+              </p>
               <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Welcome back</h2>
               <p className="mt-1 text-sm text-slate-500">Here&apos;s what&apos;s happening across your logistics operations.</p>
             </div>
@@ -329,5 +373,13 @@ export default function Home() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function Home() {
+  return (
+    <ProtectedRoute>
+      <DashboardContent />
+    </ProtectedRoute>
   );
 }
