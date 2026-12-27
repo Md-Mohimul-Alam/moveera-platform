@@ -9,6 +9,7 @@ import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppSidebar from '@/components/AppSidebar';
+import PageHeader from '@/components/PageHeader';
 
 interface Branch {
   _id?: string;
@@ -143,6 +144,12 @@ function getBranchName(branch: Branch | string | undefined): string {
   return branch.name || '—';
 }
 
+function getBranchId(branch: Branch | string | undefined): string {
+  if (!branch) return '';
+  if (typeof branch === 'string') return branch;
+  return branch._id || branch.id || '';
+}
+
 function getUserName(user: WarehouseHistory['updatedBy']): string {
   if (!user) return 'System';
   if (typeof user === 'string') return user;
@@ -216,6 +223,34 @@ export default function ChinaWarehousePage() {
     useState<WarehouseUpdateStatus>('RECEIVED');
   const [note, setNote] = useState('');
   const [updating, setUpdating] = useState(false);
+
+  // Admin Owner and China Warehouse Staff can update warehouse stages.
+  // Other branch users have view-only access.
+  const canUpdateShipment = useCallback(
+    (shipment: Shipment): boolean => {
+      if (user?.role === 'ADMIN_OWNER') return true;
+
+      const userWithBranches = user as
+        | (typeof user & {
+            branchIds?: Array<string | { _id?: string; id?: string }>;
+          })
+        | null
+        | undefined;
+
+      const assignedBranchIds = userWithBranches?.branchIds ?? [];
+      const warehouseBranchId = getBranchId(shipment.originBranchId);
+
+      return assignedBranchIds.some((branch) => {
+        const branchId =
+          typeof branch === 'string'
+            ? branch
+            : branch?._id || branch?.id || '';
+
+        return String(branchId) === warehouseBranchId;
+      });
+    },
+    [user],
+  );
 
   const loadShipments = useCallback(async () => {
     try {
@@ -317,6 +352,11 @@ export default function ChinaWarehousePage() {
     shipment: Shipment,
     status: WarehouseUpdateStatus,
   ) => {
+    if (!canUpdateShipment(shipment)) {
+      setError('You have view-only access to this warehouse shipment.');
+      return;
+    }
+
     setSelectedShipment(shipment);
     setSelectedStatus(status);
     setNote('');
@@ -334,6 +374,12 @@ export default function ChinaWarehousePage() {
     event.preventDefault();
 
     if (!selectedShipment) return;
+
+    if (!canUpdateShipment(selectedShipment)) {
+      setError('You do not have permission to update this shipment.');
+      setSelectedShipment(null);
+      return;
+    }
 
     if (!note.trim()) {
       setError('Please enter an operational note.');
@@ -389,39 +435,12 @@ export default function ChinaWarehousePage() {
         <AppSidebar role={user?.role} userName={user?.name} />
 
         <main className="min-h-screen lg:pl-64">
-          {/* Header */}
-          <header className="border-b border-[#e5e9e6] bg-white">
-            <div className="flex flex-col justify-between gap-4 px-5 py-6 sm:flex-row sm:items-center lg:px-9">
-              <div>
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#a68a58]">
-                  <span>Operations</span>
-                  <span className="text-[#c6cfc9]">/</span>
-                  <span>China Warehouse</span>
-                </div>
-
-                <h1 className="mt-2 text-2xl font-bold tracking-tight text-[#173d35] sm:text-3xl">
-                  China Warehouse
-                </h1>
-
-                <p className="mt-1 text-sm text-[#829088]">
-                  Manage incoming packages, inspection and outbound dispatch.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => void loadShipments()}
-                disabled={loading}
-                className="inline-flex items-center justify-center gap-2 self-start rounded-lg border border-[#dce5df] bg-white px-4 py-2.5 text-sm font-semibold text-[#173d35] shadow-sm transition hover:bg-[#f3f7f4] disabled:opacity-50 sm:self-auto"
-              >
-                <span className={loading ? 'animate-spin' : ''}>↻</span>
-                {loading ? 'Refreshing...' : 'Refresh data'}
-              </button>
-            </div>
-          </header>
+          <PageHeader
+            title="China Warehouse"
+            section="Operations / China Warehouse"
+          />
 
           <div className="space-y-7 p-5 lg:p-9">
-            {/* Notifications */}
             {error && !selectedShipment && (
               <div className="flex items-start justify-between gap-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 <p>{error}</p>
@@ -450,7 +469,6 @@ export default function ChinaWarehousePage() {
               </div>
             )}
 
-            {/* Overview */}
             <section>
               <div className="mb-4">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#a68a58]">
@@ -531,7 +549,6 @@ export default function ChinaWarehousePage() {
               </div>
             </section>
 
-            {/* Shipment register */}
             <section className="overflow-hidden rounded-xl border border-[#e5e9e6] bg-white shadow-sm">
               <div className="border-b border-[#e5e9e6] px-5 py-5 lg:px-6">
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
@@ -552,7 +569,6 @@ export default function ChinaWarehousePage() {
                   </span>
                 </div>
 
-                {/* Search and filters */}
                 <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_130px]">
                   <div className="relative">
                     <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9aa49e]">
@@ -623,7 +639,6 @@ export default function ChinaWarehousePage() {
                 )}
               </div>
 
-              {/* Table */}
               {loading ? (
                 <div className="flex min-h-64 items-center justify-center">
                   <div className="text-center">
@@ -702,6 +717,7 @@ export default function ChinaWarehousePage() {
                             NEXT_STATUSES[shipment.chinaWarehouseStatus] || [];
 
                           const expanded = expandedShipment === shipment._id;
+                          const canUpdate = canUpdateShipment(shipment);
 
                           return (
                             <tr key={shipment._id} className="group">
@@ -849,7 +865,11 @@ export default function ChinaWarehousePage() {
                                             Current stage: {STATUS_LABELS[shipment.chinaWarehouseStatus]}
                                           </p>
 
-                                          {nextStatuses.length > 0 ? (
+                                          {!canUpdate ? (
+                                            <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 px-3 py-3 text-xs leading-5 text-blue-700">
+                                              View-only access. Only China Warehouse Staff and Admin Owner can update warehouse stages.
+                                            </div>
+                                          ) : nextStatuses.length > 0 ? (
                                             <div className="mt-3 space-y-2">
                                               {nextStatuses.map((nextStatus) => (
                                                 <button
@@ -880,7 +900,6 @@ export default function ChinaWarehousePage() {
                     </table>
                   </div>
 
-                  {/* Pagination */}
                   <div className="flex flex-col justify-between gap-3 border-t border-[#e5e9e6] px-5 py-4 sm:flex-row sm:items-center">
                     <p className="text-xs text-[#829088]">
                       Showing <strong className="text-[#26332f]">{firstItem}–{lastItem}</strong> of{' '}
@@ -921,7 +940,6 @@ export default function ChinaWarehousePage() {
               )}
             </section>
 
-            {/* Workflow guide */}
             <section className="rounded-xl border border-[#e5e9e6] bg-white p-5">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#a68a58]">
                 Warehouse process
@@ -949,7 +967,6 @@ export default function ChinaWarehousePage() {
           </div>
         </main>
 
-        {/* Update modal */}
         {selectedShipment && (
           <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#10231d]/60 p-4 backdrop-blur-sm">
             <div className="my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl">

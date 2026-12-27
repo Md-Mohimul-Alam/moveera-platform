@@ -124,20 +124,32 @@ export class ShipmentsService {
     );
   }
 
+  
   private getAccessFilter(actor: UserDocument) {
     if (actor.role === 'ADMIN_OWNER') {
       return {};
     }
 
-    const branchIds = this.getAccessibleBranchIds(actor);
+    const branchIds = this.getAccessibleBranchIds(actor)
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id));
 
     return {
       $or: [
-        { originBranchId: { $in: branchIds } },
-        { destinationBranchId: { $in: branchIds } },
+        {
+          originBranchId: {
+            $in: branchIds,
+          },
+        },
+        {
+          destinationBranchId: {
+            $in: branchIds,
+          },
+        },
       ],
     };
   }
+
 
   private async getChinaWarehouseBranch() {
     return this.branchesService.findChinaWarehouse();
@@ -437,29 +449,55 @@ export class ShipmentsService {
     }
   }
 
-  async findAll(actor: UserDocument): Promise<ShipmentDocument[]> {
-    const filter = this.getAccessFilter(actor);
+ 
+async findAll(actor: UserDocument): Promise<ShipmentDocument[]> {
+  const filter = this.getAccessFilter(actor);
 
-    console.log('========== SHIPMENT DEBUG ==========');
-    console.log('Actor ID:', actor._id);
-    console.log('Actor role:', actor.role);
-    console.log('Actor branchIds:', actor.branchIds);
-    console.log('Access filter:', JSON.stringify(filter));
-    console.log('Database:', this.shipmentModel.db.name);
+  console.log('========== SHIPMENT DEBUG ==========');
+  console.log('Actor ID:', actor._id);
+  console.log('Actor role:', actor.role);
+  console.log('Actor branchIds:', actor.branchIds);
+  console.log('Access filter:', JSON.stringify(filter));
 
-    const count = await this.shipmentModel.countDocuments(filter);
-    console.log('Matching shipment count:', count);
-    console.log('====================================');
+  console.log('Database:', this.shipmentModel.db.name);
+  console.log('Host:', this.shipmentModel.db.host);
+  console.log('Collection:', this.shipmentModel.collection.name);
 
-    return this.shipmentModel
-      .find(filter)
-      .populate('originBranchId', 'name code city')
-      .populate('destinationBranchId', 'name code city')
-      .populate('createdBy', 'name email')
-      .populate('assignedTo', 'name email')
-      .sort({ createdAt: -1 })
-      .exec();
-  }
+  const total = await this.shipmentModel.collection.countDocuments();
+
+  const dhakaId = new Types.ObjectId(
+    '6b1b79f98a4e53396c061122',
+  );
+
+  const rawDestinationCount =
+    await this.shipmentModel.collection.countDocuments({
+      destinationBranchId: dhakaId,
+    });
+
+  const rawOriginCount =
+    await this.shipmentModel.collection.countDocuments({
+      originBranchId: dhakaId,
+    });
+
+  const mongooseCount =
+    await this.shipmentModel.countDocuments(filter);
+
+  console.log('Total shipments:', total);
+  console.log('Raw Dhaka destination count:', rawDestinationCount);
+  console.log('Raw Dhaka origin count:', rawOriginCount);
+  console.log('Mongoose filtered count:', mongooseCount);
+  console.log('====================================');
+
+  return this.shipmentModel
+    .find(filter)
+    .populate('originBranchId', 'name code city')
+    .populate('destinationBranchId', 'name code city')
+    .populate('createdBy', 'name email')
+    .populate('assignedTo', 'name email')
+    .sort({ createdAt: -1 })
+    .exec();
+}
+
 
   async findChinaWarehouseShipments(
     actor: UserDocument,
@@ -468,18 +506,16 @@ export class ShipmentsService {
 
     const warehouseBranchId = this.getReferenceId(warehouse._id);
 
-    await this.assertChinaWarehouseAccess(
-      actor,
-      warehouseBranchId,
-    );
+    const filter = {
+      originBranchId: new Types.ObjectId(warehouseBranchId),
+      ...this.getAccessFilter(actor),
+      chinaWarehouseStatus: {
+        $in: CHINA_WAREHOUSE_STATUSES,
+      },
+    };
 
     return this.shipmentModel
-      .find({
-        originBranchId: new Types.ObjectId(warehouseBranchId),
-        chinaWarehouseStatus: {
-          $in: CHINA_WAREHOUSE_STATUSES,
-        },
-      })
+      .find(filter)
       .populate('originBranchId', 'name code city')
       .populate('destinationBranchId', 'name code city')
       .populate('createdBy', 'name email')
