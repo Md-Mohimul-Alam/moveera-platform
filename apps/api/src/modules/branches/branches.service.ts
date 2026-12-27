@@ -39,6 +39,7 @@ export class BranchesService {
       code,
       name: data.name.trim(),
       isChinaWarehouse: false,
+      isDhakaBranch: false,
     });
   }
 
@@ -121,6 +122,26 @@ export class BranchesService {
     return branch;
   }
 
+  /**
+   * Returns the currently designated active Dhaka branch.
+   */
+  async findDhakaBranch(): Promise<BranchDocument> {
+    const branch = await this.branchModel
+      .findOne({
+        isDhakaBranch: true,
+        isActive: true,
+      })
+      .exec();
+
+    if (!branch) {
+      throw new NotFoundException(
+        'Dhaka branch has not been designated',
+      );
+    }
+
+    return branch;
+  }
+
   async update(
     id: string,
     data: {
@@ -129,6 +150,7 @@ export class BranchesService {
       address?: string;
       city?: string;
       isChinaWarehouse?: boolean;
+      isDhakaBranch?: boolean;
     },
   ): Promise<BranchDocument> {
     const currentBranch = await this.findById(id);
@@ -163,7 +185,6 @@ export class BranchesService {
         );
       }
 
-      // Remove the previous designation.
       await this.branchModel.updateMany(
         {
           _id: { $ne: currentBranch._id },
@@ -171,6 +192,24 @@ export class BranchesService {
         },
         {
           $set: { isChinaWarehouse: false },
+        },
+      );
+    }
+
+    if (updateData.isDhakaBranch === true) {
+      if (!currentBranch.isActive) {
+        throw new BadRequestException(
+          'An inactive branch cannot be designated as the Dhaka branch',
+        );
+      }
+
+      await this.branchModel.updateMany(
+        {
+          _id: { $ne: currentBranch._id },
+          isDhakaBranch: true,
+        },
+        {
+          $set: { isDhakaBranch: false },
         },
       );
     }
@@ -199,6 +238,12 @@ export class BranchesService {
     if (branch.isChinaWarehouse) {
       throw new BadRequestException(
         'Remove the China Warehouse designation before deactivating this branch',
+      );
+    }
+
+    if (branch.isDhakaBranch) {
+      throw new BadRequestException(
+        'Remove the Dhaka branch designation before deactivating this branch',
       );
     }
 

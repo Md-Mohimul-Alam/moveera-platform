@@ -49,6 +49,12 @@ export class Branch {
     default: false,
   })
   isChinaWarehouse: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  isDhakaBranch: boolean;
 }
 
 export const BranchSchema = SchemaFactory.createForClass(Branch);
@@ -59,6 +65,16 @@ BranchSchema.index(
     unique: true,
     partialFilterExpression: {
       isChinaWarehouse: true,
+    },
+  },
+);
+
+BranchSchema.index(
+  { isDhakaBranch: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      isDhakaBranch: true,
     },
   },
 );

@@ -12,6 +12,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  branchIds: string[];
 }
 
 interface ApiResponse<T> {
@@ -84,4 +85,3 @@ export async function logoutUser(): Promise<void> {
     method: 'POST',
   });
 }
-

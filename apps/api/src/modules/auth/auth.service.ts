@@ -31,6 +31,7 @@ export class AuthService {
       name: user.name,
       email: user.email,
       role: user.role,
+      branchIds: (user.branchIds || []).map((id) => id.toString()),
     };
   }
 
@@ -46,6 +47,7 @@ export class AuthService {
       name: user.name,
       email: user.email,
       role: user.role,
+      branchIds: (user.branchIds || []).map((id) => id.toString()),
     };
   }
 }

@@ -33,4 +33,8 @@ export class UpdateBranchDto {
   @IsOptional()
   @IsBoolean()
   isChinaWarehouse?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isDhakaBranch?: boolean;
 }
