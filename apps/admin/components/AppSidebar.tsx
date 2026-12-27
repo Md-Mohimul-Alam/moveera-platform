@@ -1,3 +1,4 @@
+
 'use client';
 
 import Link from 'next/link';
@@ -47,7 +48,7 @@ export default function AppSidebar({
           title: 'Operations',
           items: [
             { label: 'Shipments', href: '/shipments' },
-            { label: 'China Warehouse', href: '#' },
+            { label: 'China Warehouse', href: '/warehouse' },
             { label: 'Tracking', href: '/tracking' },
             { label: 'Domestic Delivery', href: '#' },
           ],
@@ -68,15 +69,11 @@ export default function AppSidebar({
   const managementItems: NavigationItem[] = isPublic
     ? []
     : [
-        ...(isAdmin
-          ? [{ label: 'Branches', href: '/branches' }]
-          : []),
+        ...(isAdmin ? [{ label: 'Branches', href: '/branches' }] : []),
         ...(isAdmin || isManager
           ? [{ label: 'Staff Management', href: '/staff' }]
           : []),
-        ...(isAdmin
-          ? [{ label: 'Settings', href: '/settings' }]
-          : []),
+        ...(isAdmin ? [{ label: 'Settings', href: '/settings' }] : []),
       ];
 
   const roleLabel = isPublic
@@ -93,56 +90,62 @@ export default function AppSidebar({
     if (href === '/') return pathname === '/';
     if (href === '#') return false;
 
-    return (
-      pathname === href ||
-      pathname.startsWith(`${href}/`)
-    );
+    return pathname === href || pathname.startsWith(`${href}/`);
   };
 
   const renderItem = (item: NavigationItem) => {
     const active = isItemActive(item.href);
+    const disabled = item.href === '#';
 
     return (
       <Link
         key={item.label}
         href={item.href}
-        className={`mt-1 flex items-center rounded-lg px-3 py-2.5 text-sm transition ${
-          active
-            ? 'bg-blue-600 font-medium text-white shadow-lg shadow-blue-950/20'
-            : item.href === '#'
-              ? 'cursor-not-allowed text-slate-500'
-              : 'text-slate-300 hover:bg-white/10 hover:text-white'
-        }`}
-        aria-disabled={item.href === '#'}
+        aria-disabled={disabled}
         onClick={(event) => {
-          if (item.href === '#') event.preventDefault();
+          if (disabled) event.preventDefault();
         }}
+        className={`group mt-1 flex items-center rounded-lg border-l-2 px-3 py-2.5 text-sm transition-all duration-200 ${
+          active
+            ? 'border-[#c6a66b] bg-[#245448] font-semibold text-white shadow-md shadow-black/10'
+            : disabled
+              ? 'cursor-not-allowed border-transparent text-white/35'
+              : 'border-transparent text-white/70 hover:bg-white/10 hover:text-white'
+        }`}
       >
         <span className="flex-1">{item.label}</span>
 
         {active && (
-          <span className="h-1.5 w-1.5 rounded-full bg-white" />
+          <span className="h-1.5 w-1.5 rounded-full bg-[#c6a66b]" />
+        )}
+
+        {disabled && (
+          <span className="text-[9px] uppercase tracking-wider text-white/30">
+            Soon
+          </span>
         )}
       </Link>
     );
   };
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-[#111c35] text-white lg:flex">
+    <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-[#102f29] text-white lg:flex">
       <div className="border-b border-white/10 px-7 py-6">
         <h1 className="text-2xl font-bold tracking-[0.18em]">
           MOVEERA
         </h1>
 
-        <p className="mt-1 text-xs text-slate-400">
-          Logistics Management
+        <p className="mt-2 text-[10px] tracking-[0.25em] text-white/45">
+          LOGISTICS MANAGEMENT
         </p>
+
+        <div className="mt-5 h-1 w-12 rounded-full bg-[#c6a66b]" />
       </div>
 
       <nav className="flex-1 space-y-7 overflow-y-auto px-4 py-6">
         {navigation.map((group) => (
           <div key={group.title}>
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#c6a66b]">
               {group.title}
             </p>
 
@@ -152,7 +155,7 @@ export default function AppSidebar({
 
         {managementItems.length > 0 && (
           <div>
-            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+            <p className="mb-3 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#c6a66b]">
               Management
             </p>
 
@@ -162,12 +165,18 @@ export default function AppSidebar({
       </nav>
 
       <div className="border-t border-white/10 px-6 py-5">
-        <p className="truncate text-sm font-medium">
+        <div className="mb-2 h-1 w-8 rounded-full bg-[#c6a66b]" />
+
+        <p className="truncate text-sm font-semibold text-white">
           {isPublic ? 'Public Tracking' : userName || 'MOVEERA'}
         </p>
 
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-white/50">
           {roleLabel}
+        </p>
+
+        <p className="mt-4 text-[9px] uppercase tracking-[0.15em] text-white/30">
+          MOVEERA Logistics Portal
         </p>
       </div>
     </aside>

@@ -21,6 +21,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { CreateShipmentDto } from './dto/create-shipment.dto';
 import { UpdateShipmentDto } from './dto/update-shipment.dto';
 import { UpdateShipmentStatusDto } from './dto/update-shipment-status.dto';
+import { UpdateChinaWarehouseStatusDto } from './dto/update-china-warehouse-status.dto';
 
 @Controller('shipments')
 @UseGuards(AuthGuard)
@@ -69,6 +70,21 @@ export class ShipmentsController {
   async findAll(@Req() request: Request) {
     const actor = await this.getActor(request);
     const shipments = await this.shipmentsService.findAll(actor);
+
+    return {
+      success: true,
+      data: shipments,
+    };
+  }
+
+  // Keep this route before @Get(':id').
+  @Get('china-warehouse')
+  async findChinaWarehouseShipments(
+    @Req() request: Request,
+  ) {
+    const actor = await this.getActor(request);
+    const shipments =
+      await this.shipmentsService.findChinaWarehouseShipments(actor);
 
     return {
       success: true,
@@ -127,6 +143,28 @@ export class ShipmentsController {
     return {
       success: true,
       message: 'Shipment status updated successfully',
+      data: shipment,
+    };
+  }
+
+  @Patch(':id/china-warehouse')
+  async updateChinaWarehouseStatus(
+    @Param('id') id: string,
+    @Body() body: UpdateChinaWarehouseStatusDto,
+    @Req() request: Request,
+  ) {
+    const actor = await this.getActor(request);
+    const shipment =
+      await this.shipmentsService.updateChinaWarehouseStatus(
+        id,
+        body.status,
+        body.note,
+        actor,
+      );
+
+    return {
+      success: true,
+      message: 'China Warehouse status updated successfully',
       data: shipment,
     };
   }

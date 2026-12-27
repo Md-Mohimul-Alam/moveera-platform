@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import PageHeader from '@/components/PageHeader';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppSidebar from '@/components/AppSidebar';
 import { apiRequest } from '@/lib/api';
@@ -398,28 +399,7 @@ function QuotationContent() {
       <AppSidebar role={user.role} userName={user.name} />
 
       <main className="min-h-screen lg:ml-64">
-        <header className="sticky top-0 z-10 flex h-[78px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-8">
-          <div>
-            <p className="text-xs text-slate-400">Workspace / Operations</p>
-            <h1 className="mt-1 text-lg font-bold tracking-tight text-slate-900">Quotations</h1>
-          </div>
-          <div className="flex items-center gap-3 sm:gap-5">
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3 sm:pl-5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9efff] text-xs font-bold text-blue-700">
-                {initials}
-              </div>
-              <div className="hidden sm:block">
-                <p className="text-xs font-semibold text-slate-800">{user.name}</p>
-                <p className="text-[10px] text-slate-400">
-                  {user.role === 'ADMIN_OWNER' ? 'Admin / Owner' : 'Branch Manager'}
-                </p>
-              </div>
-              <button onClick={() => void logout()} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100">
-                Logout
-              </button>
-            </div>
-          </div>
-        </header>
+        <PageHeader title="Quotations" section="Workspace / Operations" />
 
         <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
@@ -428,7 +408,7 @@ function QuotationContent() {
               <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">Quotation Management</h2>
               <p className="mt-1 text-sm text-slate-500">Prepare, send and manage customer quotations.</p>
             </div>
-            <button onClick={startCreate} className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700">
+            <button onClick={startCreate} className="rounded-lg bg-[#173d35] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#245448]">
               + Create Quotation
             </button>
           </div>

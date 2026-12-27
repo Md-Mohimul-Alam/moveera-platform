@@ -12,6 +12,7 @@ import Link from 'next/link';
 
 import AppSidebar from '@/components/AppSidebar';
 import { useAuth } from '@/context/AuthContext';
+import PageHeader from '@/components/PageHeader';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import { apiRequest, type UserRole } from '@/lib/api';
 
@@ -405,29 +406,7 @@ function StaffManagementContent() {
       <AppSidebar role={user?.role} userName={user?.name} />
 
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-20 flex h-[78px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-8">
-          <div>
-            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-400">
-              <Link href="/" className="hover:text-blue-600">
-                Dashboard
-              </Link>
-              <span>/</span>
-              <span className="text-slate-600">Staff Management</span>
-            </div>
-            <h1 className="mt-1 text-lg font-bold tracking-tight text-slate-900">
-              Staff Management
-            </h1>
-          </div>
-
-          <div className="hidden text-right sm:block">
-            <p className="text-xs font-semibold text-slate-800">
-              {user?.name}
-            </p>
-            <p className="text-[10px] text-slate-400">
-              {user ? roleLabel(user.role) : ''}
-            </p>
-          </div>
-        </header>
+        <PageHeader title="Staff Management" section="Workspace / Management" />
 
         <main className="mx-auto max-w-[1500px] px-5 py-7 sm:px-8">
           <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">

@@ -1,7 +1,9 @@
+
 import {
   Injectable,
   ConflictException,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -23,7 +25,10 @@ export class BranchesService {
     city?: string;
   }): Promise<BranchDocument> {
     const code = data.code.trim().toUpperCase();
-    const existing = await this.branchModel.findOne({ code }).exec();
+
+    const existing = await this.branchModel
+      .findOne({ code })
+      .exec();
 
     if (existing) {
       throw new ConflictException('Branch code already exists');
@@ -33,11 +38,15 @@ export class BranchesService {
       ...data,
       code,
       name: data.name.trim(),
+      isChinaWarehouse: false,
     });
   }
 
   async findAll(): Promise<BranchDocument[]> {
-    return this.branchModel.find().sort({ name: 1 }).exec();
+    return this.branchModel
+      .find()
+      .sort({ name: 1 })
+      .exec();
   }
 
   async findActive(): Promise<BranchDocument[]> {
@@ -47,7 +56,9 @@ export class BranchesService {
       .exec();
   }
 
-  async findAccessible(actor: UserDocument): Promise<BranchDocument[]> {
+  async findAccessible(
+    actor: UserDocument,
+  ): Promise<BranchDocument[]> {
     if (actor.role === 'ADMIN_OWNER') {
       return this.findActive();
     }
@@ -75,10 +86,36 @@ export class BranchesService {
   }
 
   async findById(id: string): Promise<BranchDocument> {
-    const branch = await this.branchModel.findById(id).exec();
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Branch not found');
+    }
+
+    const branch = await this.branchModel
+      .findById(id)
+      .exec();
 
     if (!branch) {
       throw new NotFoundException('Branch not found');
+    }
+
+    return branch;
+  }
+
+  /**
+   * Returns the currently designated active China Warehouse branch.
+   */
+  async findChinaWarehouse(): Promise<BranchDocument> {
+    const branch = await this.branchModel
+      .findOne({
+        isChinaWarehouse: true,
+        isActive: true,
+      })
+      .exec();
+
+    if (!branch) {
+      throw new NotFoundException(
+        'China Warehouse branch has not been designated',
+      );
     }
 
     return branch;
@@ -91,31 +128,61 @@ export class BranchesService {
       code?: string;
       address?: string;
       city?: string;
+      isChinaWarehouse?: boolean;
     },
   ): Promise<BranchDocument> {
-    if (data.code) {
-      data.code = data.code.trim().toUpperCase();
+    const currentBranch = await this.findById(id);
+
+    const updateData = { ...data };
+
+    if (updateData.name !== undefined) {
+      updateData.name = updateData.name.trim();
+    }
+
+    if (updateData.code !== undefined) {
+      updateData.code = updateData.code.trim().toUpperCase();
 
       const existing = await this.branchModel
         .findOne({
-          code: data.code,
+          code: updateData.code,
           _id: { $ne: id },
         })
         .exec();
 
       if (existing) {
-        throw new ConflictException('Branch code already exists');
+        throw new ConflictException(
+          'Branch code already exists',
+        );
       }
+    }
+
+    if (updateData.isChinaWarehouse === true) {
+      if (!currentBranch.isActive) {
+        throw new BadRequestException(
+          'An inactive branch cannot be designated as the China Warehouse',
+        );
+      }
+
+      // Remove the previous designation.
+      await this.branchModel.updateMany(
+        {
+          _id: { $ne: currentBranch._id },
+          isChinaWarehouse: true,
+        },
+        {
+          $set: { isChinaWarehouse: false },
+        },
+      );
     }
 
     const branch = await this.branchModel
       .findByIdAndUpdate(
         id,
+        updateData,
         {
-          ...data,
-          ...(data.name ? { name: data.name.trim() } : {}),
+          new: true,
+          runValidators: true,
         },
-        { new: true, runValidators: true },
       )
       .exec();
 
@@ -127,17 +194,16 @@ export class BranchesService {
   }
 
   async deactivate(id: string): Promise<BranchDocument> {
-    const branch = await this.branchModel
-      .findByIdAndUpdate(
-        id,
-        { isActive: false },
-        { new: true },
-      )
-      .exec();
+    const branch = await this.findById(id);
 
-    if (!branch) {
-      throw new NotFoundException('Branch not found');
+    if (branch.isChinaWarehouse) {
+      throw new BadRequestException(
+        'Remove the China Warehouse designation before deactivating this branch',
+      );
     }
+
+    branch.isActive = false;
+    await branch.save();
 
     return branch;
   }

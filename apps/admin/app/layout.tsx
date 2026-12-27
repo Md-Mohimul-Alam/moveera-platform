@@ -31,7 +31,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body
-        className="flex min-h-screen flex-col"
+        className="min-h-screen bg-[#f7f8fa] font-sans text-[#26332f]"
         suppressHydrationWarning
       >
         <AuthProvider>{children}</AuthProvider>

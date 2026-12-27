@@ -1,8 +1,16 @@
+
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import PageHeader from '@/components/PageHeader';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppSidebar from '@/components/AppSidebar';
 import { apiRequest } from '@/lib/api';
@@ -11,6 +19,7 @@ interface Branch {
   _id: string;
   name: string;
   code?: string;
+  city?: string;
 }
 
 interface Customer {
@@ -32,6 +41,12 @@ interface Quotation {
   validUntil?: string;
 }
 
+interface ShipmentSummary {
+  _id: string;
+  trackingNumber: string;
+  status: string;
+}
+
 interface Order {
   _id: string;
   orderNumber: string;
@@ -45,7 +60,7 @@ interface Order {
   shipping: number;
   total: number;
   status: 'CONFIRMED' | 'PROCESSING' | 'COMPLETED' | 'CANCELLED';
-  shipmentId?: string;
+  shipmentId?: string | ShipmentSummary;
   notes?: string;
   createdAt?: string;
 }
@@ -71,7 +86,9 @@ const statusStyle: Record<string, string> = {
 };
 
 function getError(error: unknown) {
-  return error instanceof Error ? error.message : 'Something went wrong.';
+  return error instanceof Error
+    ? error.message
+    : 'Something went wrong.';
 }
 
 function getBranchName(
@@ -79,10 +96,22 @@ function getBranchName(
   branches: Branch[],
 ) {
   if (typeof branch === 'string') {
-    return branches.find((item) => item._id === branch)?.name || '—';
+    return (
+      branches.find((item) => item._id === branch)?.name || '—'
+    );
   }
 
   return branch?.name || '—';
+}
+
+function getShipment(order: Order): ShipmentSummary | null {
+  if (!order.shipmentId) return null;
+
+  if (typeof order.shipmentId === 'string') {
+    return null;
+  }
+
+  return order.shipmentId;
 }
 
 function OrdersContent() {
@@ -91,9 +120,16 @@ function OrdersContent() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [quotations, setQuotations] = useState<Quotation[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [destinationBranches, setDestinationBranches] =
+    useState<Branch[]>([]);
 
   const [selectedQuotation, setSelectedQuotation] = useState('');
+  const [destinationBranchId, setDestinationBranchId] = useState('');
+  const [senderPhone, setSenderPhone] = useState('');
+  const [senderEmail, setSenderEmail] = useState('');
+  const [weightKg, setWeightKg] = useState('');
   const [conversionNotes, setConversionNotes] = useState('');
+
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -109,16 +145,22 @@ function OrdersContent() {
     setError('');
 
     try {
-      const [orderResponse, quotationResponse, branchResponse] =
-        await Promise.all([
-          apiRequest<Envelope<Order[]>>('/orders'),
-          apiRequest<Envelope<Quotation[]>>('/quotations'),
-          apiRequest<Envelope<Branch[]>>('/branches/accessible'),
-        ]);
+      const [
+        orderResponse,
+        quotationResponse,
+        branchResponse,
+        destinationResponse,
+      ] = await Promise.all([
+        apiRequest<Envelope<Order[]>>('/orders'),
+        apiRequest<Envelope<Quotation[]>>('/quotations'),
+        apiRequest<Envelope<Branch[]>>('/branches/accessible'),
+        apiRequest<Envelope<Branch[]>>('/branches/destinations'),
+      ]);
 
       setOrders(orderResponse.data || []);
       setQuotations(quotationResponse.data || []);
       setBranches(branchResponse.data || []);
+      setDestinationBranches(destinationResponse.data || []);
     } catch (err) {
       setError(getError(err));
     } finally {
@@ -150,16 +192,27 @@ function OrdersContent() {
     );
   }, [quotations, orders]);
 
+  const selectedQuotationData = useMemo(
+    () =>
+      acceptedQuotations.find(
+        (quotation) => quotation._id === selectedQuotation,
+      ),
+    [acceptedQuotations, selectedQuotation],
+  );
+
   const filteredOrders = useMemo(() => {
     const term = search.trim().toLowerCase();
 
     return orders.filter((order) => {
+      const shipment = getShipment(order);
+
       const matchesSearch =
         !term ||
         order.orderNumber?.toLowerCase().includes(term) ||
         order.customer?.name?.toLowerCase().includes(term) ||
         order.customer?.phone?.toLowerCase().includes(term) ||
-        order.customer?.company?.toLowerCase().includes(term);
+        order.customer?.company?.toLowerCase().includes(term) ||
+        shipment?.trackingNumber?.toLowerCase().includes(term);
 
       const matchesStatus =
         statusFilter === 'ALL' || order.status === statusFilter;
@@ -171,12 +224,27 @@ function OrdersContent() {
   const counts = useMemo(
     () => ({
       total: orders.length,
-      confirmed: orders.filter((order) => order.status === 'CONFIRMED').length,
-      processing: orders.filter((order) => order.status === 'PROCESSING').length,
-      completed: orders.filter((order) => order.status === 'COMPLETED').length,
+      confirmed: orders.filter(
+        (order) => order.status === 'CONFIRMED',
+      ).length,
+      processing: orders.filter(
+        (order) => order.status === 'PROCESSING',
+      ).length,
+      completed: orders.filter(
+        (order) => order.status === 'COMPLETED',
+      ).length,
     }),
     [orders],
   );
+
+  function resetConversionForm() {
+    setSelectedQuotation('');
+    setDestinationBranchId('');
+    setSenderPhone('');
+    setSenderEmail('');
+    setWeightKg('');
+    setConversionNotes('');
+  }
 
   async function handleConvert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -188,20 +256,58 @@ function OrdersContent() {
       return;
     }
 
+    if (!destinationBranchId) {
+      setError('Please select a destination branch.');
+      return;
+    }
+
+    if (!senderPhone.trim()) {
+      setError('Please enter the sender phone number.');
+      return;
+    }
+
+    const parsedWeight = Number(weightKg);
+
+    if (
+      !Number.isFinite(parsedWeight) ||
+      parsedWeight < 0.01 ||
+      parsedWeight > 100000
+    ) {
+      setError(
+        'Package weight must be between 0.01 and 100000 kg.',
+      );
+      return;
+    }
+
     setConverting(true);
 
     try {
-      await apiRequest<Envelope<Order>>('/orders/convert', {
-        method: 'POST',
-        body: JSON.stringify({
-          quotationId: selectedQuotation,
-          notes: conversionNotes.trim() || undefined,
-        }),
-      });
+      const response = await apiRequest<Envelope<Order>>(
+        '/orders/convert',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            quotationId: selectedQuotation,
+            destinationBranchId,
+            senderPhone: senderPhone.trim(),
+            senderEmail: senderEmail.trim() || undefined,
+            weightKg: parsedWeight,
+            notes: conversionNotes.trim() || undefined,
+          }),
+        },
+      );
 
-      setSuccess('Quotation successfully converted into an order.');
-      setSelectedQuotation('');
-      setConversionNotes('');
+      const shipment = response.data
+        ? getShipment(response.data)
+        : null;
+
+      setSuccess(
+        shipment?.trackingNumber
+          ? `Order created successfully. Shipment tracking number: ${shipment.trackingNumber}`
+          : 'Order and shipment created successfully.',
+      );
+
+      resetConversionForm();
       setConversionOpen(false);
       await loadData();
     } catch (err) {
@@ -215,16 +321,19 @@ function OrdersContent() {
 
   if (user.role === 'STAFF') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#f6f8fc] p-6">
-        <div className="max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <div className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-6">
+        <div className="max-w-md rounded-2xl border border-[#e5e9e6] bg-white p-8 text-center shadow-sm">
           <div className="mb-4 text-4xl">🔒</div>
-          <h1 className="text-xl font-bold text-slate-900">Access restricted</h1>
-          <p className="mt-2 text-sm text-slate-500">
-            Order management is available to Admin/Owner and Branch Manager accounts.
+          <h1 className="text-xl font-bold text-[#26332f]">
+            Access restricted
+          </h1>
+          <p className="mt-2 text-sm text-[#8b9691]">
+            Order management is available to Admin/Owner and Branch
+            Manager accounts.
           </p>
           <Link
             href="/"
-            className="mt-6 inline-flex rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white"
+            className="mt-6 inline-flex rounded-lg bg-[#173d35] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#245448]"
           >
             Back to dashboard
           </Link>
@@ -241,50 +350,23 @@ function OrdersContent() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#f6f8fc] text-slate-800">
+    <div className="min-h-screen bg-[#f7f8fa] text-[#26332f]">
       <AppSidebar role={user.role} userName={user.name} />
 
       <main className="min-h-screen lg:ml-64">
-        <header className="sticky top-0 z-10 flex h-[78px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-8">
-          <div>
-            <p className="text-xs text-slate-400">Workspace / Operations</p>
-            <h1 className="mt-1 text-lg font-bold tracking-tight text-slate-900">
-              Orders
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-3 sm:gap-5">
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3 sm:pl-5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9efff] text-xs font-bold text-blue-700">
-                {initials}
-              </div>
-              <div className="hidden sm:block">
-                <p className="text-xs font-semibold text-slate-800">{user.name}</p>
-                <p className="text-[10px] text-slate-400">
-                  {user.role === 'ADMIN_OWNER' ? 'Admin / Owner' : 'Branch Manager'}
-                </p>
-              </div>
-              <button
-                onClick={() => void logout()}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
-              >
-                Logout
-              </button>
-            </div>
-          </div>
-        </header>
+        <PageHeader title="Orders" section="Workspace / Operations" />
 
         <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-[#8b9691]">
                 Workspace / Operations / Orders
               </p>
-              <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-[#26332f]">
                 Order Management
               </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Track confirmed customer orders converted from accepted quotations.
+              <p className="mt-1 text-sm text-[#8b9691]">
+                Manage customer orders and their linked shipments.
               </p>
             </div>
 
@@ -294,34 +376,63 @@ function OrdersContent() {
                 setError('');
                 setSuccess('');
               }}
-              className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/20 hover:bg-blue-700"
+              className="rounded-lg bg-[#173d35] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#245448]"
             >
               + Convert Quotation
             </button>
           </div>
 
           {error && (
-            <div role="alert" className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div
+              role="alert"
+              className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+            >
               {error}
             </div>
           )}
 
           {success && (
-            <div role="status" className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+            <div
+              role="status"
+              className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+            >
               {success}
             </div>
           )}
 
           <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
-              { label: 'Total Orders', value: counts.total, color: 'text-slate-900' },
-              { label: 'Confirmed', value: counts.confirmed, color: 'text-blue-600' },
-              { label: 'Processing', value: counts.processing, color: 'text-amber-600' },
-              { label: 'Completed', value: counts.completed, color: 'text-emerald-600' },
+              {
+                label: 'Total Orders',
+                value: counts.total,
+                color: 'text-[#26332f]',
+              },
+              {
+                label: 'Confirmed',
+                value: counts.confirmed,
+                color: 'text-[#173d35]',
+              },
+              {
+                label: 'Processing',
+                value: counts.processing,
+                color: 'text-[#a68a58]',
+              },
+              {
+                label: 'Completed',
+                value: counts.completed,
+                color: 'text-[#245448]',
+              },
             ].map((item) => (
-              <div key={item.label} className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                <p className="text-xs font-medium text-slate-500">{item.label}</p>
-                <p className={`mt-3 text-3xl font-bold tracking-tight ${item.color}`}>
+              <div
+                key={item.label}
+                className="rounded-xl border border-[#e5e9e6] bg-white p-5 shadow-sm"
+              >
+                <p className="text-xs font-medium text-[#8b9691]">
+                  {item.label}
+                </p>
+                <p
+                  className={`mt-3 text-3xl font-bold tracking-tight ${item.color}`}
+                >
                   {item.value}
                 </p>
               </div>
@@ -329,115 +440,272 @@ function OrdersContent() {
           </section>
 
           {conversionOpen && (
-            <section className="mb-6 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-5 sm:px-6">
+            <section className="mb-6 overflow-hidden rounded-xl border border-[#e5e9e6] bg-white shadow-sm">
+              <div className="flex items-center justify-between border-b border-[#e5e9e6] px-5 py-5 sm:px-6">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <h3 className="text-sm font-bold text-[#26332f]">
                     Convert Accepted Quotation
                   </h3>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Create an order from a customer-approved quotation.
+                  <p className="mt-1 text-xs text-[#8b9691]">
+                    This will create an order and automatically generate
+                    its shipment.
                   </p>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => setConversionOpen(false)}
-                  className="text-xs font-semibold text-slate-500 hover:text-slate-900"
+                  className="text-xs font-semibold text-[#8b9691] hover:text-[#26332f]"
                 >
                   Close ✕
                 </button>
               </div>
 
-              <form onSubmit={handleConvert} className="space-y-4 p-5 sm:p-6">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Accepted quotation *
-                  <select
-                    required
-                    value={selectedQuotation}
-                    onChange={(event) => setSelectedQuotation(event.target.value)}
-                    className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-sm font-normal outline-none focus:border-blue-500"
-                  >
-                    <option value="">Select an accepted quotation</option>
-                    {acceptedQuotations.map((quotation) => (
-                      <option key={quotation._id} value={quotation._id}>
-                        {quotation.quotationNumber} — {quotation.customer?.name} — {money(quotation.total, quotation.currency)}
+              <form
+                onSubmit={handleConvert}
+                className="space-y-5 p-5 sm:p-6"
+              >
+                <div className="grid gap-4 md:grid-cols-2">
+                  <label className="block text-xs font-semibold text-[#26332f] md:col-span-2">
+                    Accepted quotation *
+                    <select
+                      required
+                      value={selectedQuotation}
+                      onChange={(event) =>
+                        setSelectedQuotation(event.target.value)
+                      }
+                      className="mt-2 w-full rounded-lg border border-[#e5e9e6] bg-white px-3 py-3 text-sm font-normal outline-none focus:border-[#173d35]"
+                    >
+                      <option value="">
+                        Select an accepted quotation
                       </option>
-                    ))}
-                  </select>
-                  {acceptedQuotations.length === 0 && (
-                    <span className="mt-2 block text-[11px] text-amber-600">
-                      No unconverted accepted quotations are currently available.
-                    </span>
-                  )}
-                </label>
-
-                {selectedQuotation && (() => {
-                  const quotation = acceptedQuotations.find(
-                    (item) => item._id === selectedQuotation,
-                  );
-
-                  if (!quotation) return null;
-
-                  return (
-                    <div className="grid gap-3 rounded-lg bg-slate-50 p-4 sm:grid-cols-3">
-                      <div>
-                        <p className="text-[10px] text-slate-400">Customer</p>
-                        <p className="mt-1 text-xs font-semibold text-slate-800">{quotation.customer.name}</p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-slate-400">Branch</p>
-                        <p className="mt-1 text-xs font-semibold text-slate-800">
-                          {getBranchName(quotation.branchId, branches)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[10px] text-slate-400">Quotation total</p>
-                        <p className="mt-1 text-xs font-bold text-slate-900">
+                      {acceptedQuotations.map((quotation) => (
+                        <option
+                          key={quotation._id}
+                          value={quotation._id}
+                        >
+                          {quotation.quotationNumber} —{' '}
+                          {quotation.customer?.name} —{' '}
                           {money(quotation.total, quotation.currency)}
+                        </option>
+                      ))}
+                    </select>
+
+                    {acceptedQuotations.length === 0 && (
+                      <span className="mt-2 block text-[11px] text-amber-700">
+                        No unconverted accepted quotations are currently
+                        available.
+                      </span>
+                    )}
+                  </label>
+
+                  {selectedQuotationData && (
+                    <>
+                      <div className="rounded-lg bg-[#edf3ef] p-4">
+                        <p className="text-[10px] text-[#8b9691]">
+                          Customer
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-[#26332f]">
+                          {selectedQuotationData.customer.name}
+                        </p>
+                        <p className="mt-1 text-[11px] text-[#8b9691]">
+                          {selectedQuotationData.customer.phone}
                         </p>
                       </div>
-                    </div>
-                  );
-                })()}
 
-                <label className="block text-xs font-semibold text-slate-700">
+                      <div className="rounded-lg bg-[#edf3ef] p-4">
+                        <p className="text-[10px] text-[#8b9691]">
+                          Origin branch
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-[#26332f]">
+                          {getBranchName(
+                            selectedQuotationData.branchId,
+                            branches,
+                          )}
+                        </p>
+                      </div>
+
+                      <div className="rounded-lg bg-[#edf3ef] p-4 md:col-span-2">
+                        <p className="text-[10px] text-[#8b9691]">
+                          Quotation total / Shipment declared value
+                        </p>
+                        <p className="mt-1 text-sm font-bold text-[#173d35]">
+                          {money(
+                            selectedQuotationData.total,
+                            selectedQuotationData.currency,
+                          )}
+                        </p>
+                      </div>
+                    </>
+                  )}
+
+                  <label className="block text-xs font-semibold text-[#26332f] md:col-span-2">
+                    Destination branch *
+                    <select
+                      required
+                      value={destinationBranchId}
+                      onChange={(event) =>
+                        setDestinationBranchId(event.target.value)
+                      }
+                      className="mt-2 w-full rounded-lg border border-[#e5e9e6] bg-white px-3 py-3 text-sm font-normal outline-none focus:border-[#173d35]"
+                    >
+                      <option value="">
+                        Select destination branch
+                      </option>
+                      {destinationBranches.map((branch) => (
+                        <option
+                          key={branch._id}
+                          value={branch._id}
+                          disabled={
+                            !!selectedQuotationData &&
+                            (typeof selectedQuotationData.branchId ===
+                            'string'
+                              ? selectedQuotationData.branchId
+                              : selectedQuotationData.branchId._id) ===
+                              branch._id
+                          }
+                        >
+                          {branch.name}
+                          {branch.code ? ` (${branch.code})` : ''}
+                          {branch.city ? ` — ${branch.city}` : ''}
+                        </option>
+                      ))}
+                    </select>
+
+                    {destinationBranches.length === 0 && (
+                      <span className="mt-2 block text-[11px] text-amber-700">
+                        No active destination branches were returned.
+                        Check your branch configuration.
+                      </span>
+                    )}
+                  </label>
+
+                  <div className="md:col-span-2">
+                    <p className="mb-3 text-xs font-bold text-[#173d35]">
+                      Shipment details
+                    </p>
+                    <p className="text-[11px] text-[#8b9691]">
+                      Sender name will be set automatically to MOVEERA
+                      Limited. Receiver information will come from the
+                      quotation customer.
+                    </p>
+                  </div>
+
+                  <label className="block text-xs font-semibold text-[#26332f]">
+                    Sender phone *
+                    <input
+                      required
+                      type="tel"
+                      maxLength={30}
+                      value={senderPhone}
+                      onChange={(event) =>
+                        setSenderPhone(event.target.value)
+                      }
+                      placeholder="Enter sender phone number"
+                      className="mt-2 w-full rounded-lg border border-[#e5e9e6] px-3 py-3 text-sm font-normal outline-none focus:border-[#173d35]"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-semibold text-[#26332f]">
+                    Sender email
+                    <input
+                      type="email"
+                      maxLength={254}
+                      value={senderEmail}
+                      onChange={(event) =>
+                        setSenderEmail(event.target.value)
+                      }
+                      placeholder="Optional sender email"
+                      className="mt-2 w-full rounded-lg border border-[#e5e9e6] px-3 py-3 text-sm font-normal outline-none focus:border-[#173d35]"
+                    />
+                  </label>
+
+                  <label className="block text-xs font-semibold text-[#26332f] md:col-span-2">
+                    Package weight (kg) *
+                    <input
+                      required
+                      type="number"
+                      min="0.01"
+                      max="100000"
+                      step="0.01"
+                      value={weightKg}
+                      onChange={(event) =>
+                        setWeightKg(event.target.value)
+                      }
+                      placeholder="e.g. 12.5"
+                      className="mt-2 w-full rounded-lg border border-[#e5e9e6] px-3 py-3 text-sm font-normal outline-none focus:border-[#173d35]"
+                    />
+                    <span className="mt-1 block text-[10px] font-normal text-[#8b9691]">
+                      Enter the actual package weight. Allowed range:
+                      0.01–100000 kg.
+                    </span>
+                  </label>
+                </div>
+
+                <label className="block text-xs font-semibold text-[#26332f]">
                   Order notes
                   <textarea
                     rows={3}
                     maxLength={1000}
                     value={conversionNotes}
-                    onChange={(event) => setConversionNotes(event.target.value)}
-                    placeholder="Optional notes for this order..."
-                    className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-3 text-sm font-normal outline-none focus:border-blue-500"
+                    onChange={(event) =>
+                      setConversionNotes(event.target.value)
+                    }
+                    placeholder="Optional notes for this order and shipment..."
+                    className="mt-2 w-full rounded-lg border border-[#e5e9e6] px-3 py-3 text-sm font-normal outline-none focus:border-[#173d35]"
                   />
                 </label>
 
-                <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
+                <div className="rounded-lg border border-[#e5e9e6] bg-[#f7f8fa] p-4">
+                  <p className="text-xs font-semibold text-[#26332f]">
+                    After conversion
+                  </p>
+                  <ul className="mt-2 space-y-1 text-[11px] text-[#8b9691]">
+                    <li>• An order will be created with status CONFIRMED.</li>
+                    <li>• A shipment will be created with status ORDER_CONFIRMED.</li>
+                    <li>• A unique MVR tracking number will be generated.</li>
+                    <li>• The shipment will be linked to the order.</li>
+                  </ul>
+                </div>
+
+                <div className="flex justify-end gap-3 border-t border-[#e5e9e6] pt-5">
                   <button
                     type="button"
-                    onClick={() => setConversionOpen(false)}
-                    className="rounded-lg border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                    onClick={() => {
+                      setConversionOpen(false);
+                      setError('');
+                    }}
+                    className="rounded-lg border border-[#e5e9e6] px-4 py-2.5 text-xs font-semibold text-[#26332f] hover:bg-[#f7f8fa]"
                   >
                     Cancel
                   </button>
+
                   <button
                     type="submit"
-                    disabled={converting || acceptedQuotations.length === 0}
-                    className="rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={
+                      converting ||
+                      acceptedQuotations.length === 0 ||
+                      destinationBranches.length === 0
+                    }
+                    className="rounded-lg bg-[#173d35] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#245448] disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {converting ? 'Converting...' : 'Create Order'}
+                    {converting
+                      ? 'Creating order and shipment...'
+                      : 'Create Order & Shipment'}
                   </button>
                 </div>
               </form>
             </section>
           )}
 
-          <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6">
+          <section className="overflow-hidden rounded-xl border border-[#e5e9e6] bg-white shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e5e9e6] px-5 py-5 sm:px-6">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">All Orders</h3>
-                <p className="mt-1 text-xs text-slate-400">
-                  View orders within your permitted branches.
+                <h3 className="text-sm font-bold text-[#26332f]">
+                  All Orders
+                </h3>
+                <p className="mt-1 text-xs text-[#8b9691]">
+                  View orders and their linked shipments.
                 </p>
               </div>
 
@@ -445,13 +713,16 @@ function OrdersContent() {
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search order or customer..."
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs outline-none focus:border-blue-500 sm:w-64"
+                  placeholder="Search order, customer or tracking..."
+                  className="rounded-lg border border-[#e5e9e6] bg-[#f7f8fa] px-3 py-2.5 text-xs outline-none focus:border-[#173d35] sm:w-72"
                 />
+
                 <select
                   value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                  className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-blue-500"
+                  onChange={(event) =>
+                    setStatusFilter(event.target.value)
+                  }
+                  className="rounded-lg border border-[#e5e9e6] bg-white px-3 py-2.5 text-xs outline-none focus:border-[#173d35]"
                 >
                   <option value="ALL">All statuses</option>
                   <option value="CONFIRMED">Confirmed</option>
@@ -463,57 +734,123 @@ function OrdersContent() {
             </div>
 
             {loading ? (
-              <div className="p-12 text-center text-sm text-slate-400">
+              <div className="p-12 text-center text-sm text-[#8b9691]">
                 Loading orders...
               </div>
             ) : filteredOrders.length === 0 ? (
               <div className="p-12 text-center">
-                <p className="text-sm font-semibold text-slate-700">No orders found</p>
-                <p className="mt-1 text-xs text-slate-400">
-                  Convert an accepted quotation to create your first order.
+                <p className="text-sm font-semibold text-[#26332f]">
+                  No orders found
+                </p>
+                <p className="mt-1 text-xs text-[#8b9691]">
+                  Convert an accepted quotation to create your first
+                  order and shipment.
                 </p>
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[950px] text-left">
-                  <thead className="bg-slate-50">
-                    <tr className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <table className="w-full min-w-[1100px] text-left">
+                  <thead className="bg-[#f7f8fa]">
+                    <tr className="text-[10px] font-bold uppercase tracking-wider text-[#8b9691]">
                       <th className="px-5 py-4">Order</th>
                       <th className="px-5 py-4">Customer</th>
                       <th className="px-5 py-4">Quotation</th>
                       <th className="px-5 py-4">Branch</th>
+                      <th className="px-5 py-4">Shipment / Tracking</th>
                       <th className="px-5 py-4">Date</th>
                       <th className="px-5 py-4">Total</th>
                       <th className="px-5 py-4">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+
+                  <tbody className="divide-y divide-[#e5e9e6]">
                     {filteredOrders.map((order) => {
                       const quotationNumber =
                         typeof order.quotationId === 'string'
-                          ? quotations.find((quotation) => quotation._id === order.quotationId)?.quotationNumber || '—'
+                          ? quotations.find(
+                              (quotation) =>
+                                quotation._id === order.quotationId,
+                            )?.quotationNumber || '—'
                           : order.quotationId?.quotationNumber || '—';
 
+                      const shipment = getShipment(order);
+
                       return (
-                        <tr key={order._id} className="transition hover:bg-slate-50/70">
+                        <tr
+                          key={order._id}
+                          className="transition hover:bg-[#f7f8fa]"
+                        >
                           <td className="px-5 py-4">
-                            <p className="text-xs font-bold text-slate-800">{order.orderNumber}</p>
-                            <p className="mt-1 text-[10px] text-slate-400">{order.shipmentId ? 'Shipment linked' : 'No shipment linked'}</p>
+                            <p className="text-xs font-bold text-[#26332f]">
+                              {order.orderNumber}
+                            </p>
+                            <p className="mt-1 text-[10px] text-[#8b9691]">
+                              {order.shipmentId
+                                ? 'Shipment linked'
+                                : 'No shipment linked'}
+                            </p>
                           </td>
+
                           <td className="px-5 py-4">
-                            <p className="text-xs font-semibold text-slate-800">{order.customer?.name}</p>
-                            <p className="mt-1 text-[10px] text-slate-400">{order.customer?.phone}</p>
+                            <p className="text-xs font-semibold text-[#26332f]">
+                              {order.customer?.name}
+                            </p>
+                            <p className="mt-1 text-[10px] text-[#8b9691]">
+                              {order.customer?.phone}
+                            </p>
                           </td>
-                          <td className="px-5 py-4 text-xs text-slate-500">{quotationNumber}</td>
-                          <td className="px-5 py-4 text-xs text-slate-500">{getBranchName(order.branchId, branches)}</td>
-                          <td className="px-5 py-4 text-xs text-slate-500">
-                            {order.createdAt ? new Date(order.createdAt).toLocaleDateString() : '—'}
+
+                          <td className="px-5 py-4 text-xs text-[#8b9691]">
+                            {quotationNumber}
                           </td>
-                          <td className="px-5 py-4 text-xs font-bold text-slate-800">
+
+                          <td className="px-5 py-4 text-xs text-[#8b9691]">
+                            {getBranchName(order.branchId, branches)}
+                          </td>
+
+                          <td className="px-5 py-4">
+                            {shipment ? (
+                              <div>
+                                <Link
+                                  href="/shipments"
+                                  className="text-xs font-semibold text-[#173d35] hover:text-[#245448] hover:underline"
+                                >
+                                  {shipment.trackingNumber}
+                                </Link>
+                                <p className="mt-1 text-[10px] text-[#8b9691]">
+                                  {shipment.status}
+                                </p>
+                              </div>
+                            ) : order.shipmentId ? (
+                              <span className="text-xs text-[#8b9691]">
+                                Shipment linked
+                              </span>
+                            ) : (
+                              <span className="text-xs text-amber-700">
+                                Not linked
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4 text-xs text-[#8b9691]">
+                            {order.createdAt
+                              ? new Date(
+                                  order.createdAt,
+                                ).toLocaleDateString()
+                              : '—'}
+                          </td>
+
+                          <td className="px-5 py-4 text-xs font-bold text-[#26332f]">
                             {money(order.total, order.currency)}
                           </td>
+
                           <td className="px-5 py-4">
-                            <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${statusStyle[order.status] || 'bg-slate-100 text-slate-600'}`}>
+                            <span
+                              className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                                statusStyle[order.status] ||
+                                'bg-[#f7f8fa] text-[#8b9691]'
+                              }`}
+                            >
                               {order.status}
                             </span>
                           </td>
@@ -525,14 +862,14 @@ function OrdersContent() {
               </div>
             )}
 
-            <div className="border-t border-slate-100 px-6 py-3">
-              <p className="text-[10px] text-slate-400">
+            <div className="border-t border-[#e5e9e6] px-6 py-3">
+              <p className="text-[10px] text-[#8b9691]">
                 Showing {filteredOrders.length} of {orders.length} orders
               </p>
             </div>
           </section>
 
-          <footer className="mt-8 flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-5 text-[10px] text-slate-400">
+          <footer className="mt-8 flex flex-wrap justify-between gap-2 border-t border-[#e5e9e6] pt-5 text-[10px] text-[#8b9691]">
             <span>© MOVEERA Logistics. All rights reserved.</span>
             <span>Admin Portal · Version 1.0</span>
           </footer>

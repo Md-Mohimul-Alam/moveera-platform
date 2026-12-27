@@ -11,6 +11,7 @@ import {
 
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
+import PageHeader from '@/components/PageHeader';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppSidebar from '@/components/AppSidebar';
 
@@ -412,29 +413,24 @@ function ShipmentsContent() {
       />
 
       <main className="lg:ml-64">
-        <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
-          <div>
-            <p className="text-xs font-medium text-slate-400">
-              Operations / Shipments
-            </p>
-            <h2 className="mt-1 text-xl font-bold text-slate-900">
-              Shipments
-            </h2>
-          </div>
-
+        <PageHeader
+          title="Shipments"
+          section="Workspace / Operations"
+        >
           {!isStaff && (
             <button
+              type="button"
               onClick={() => {
                 setError('');
                 setSuccess('');
                 setShowCreateForm(true);
               }}
-              className="rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
+              className="rounded-lg bg-[#173d35] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#245448]"
             >
               + Create Shipment
             </button>
           )}
-        </header>
+        </PageHeader>
 
         <div className="space-y-6 p-5 sm:p-8">
           {error && (

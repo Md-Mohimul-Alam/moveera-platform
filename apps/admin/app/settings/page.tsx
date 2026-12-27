@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
+import PageHeader from '@/components/PageHeader';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppSidebar from '@/components/AppSidebar';
 import { apiRequest } from '@/lib/api';
@@ -230,38 +231,7 @@ function SettingsContent() {
       <AppSidebar role={user.role} userName={user.name} />
 
       <main className="min-h-screen lg:ml-64">
-        <header className="sticky top-0 z-10 flex h-[78px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-8">
-          <div>
-            <p className="text-xs text-slate-400">Workspace / Management</p>
-            <h1 className="mt-1 text-lg font-bold tracking-tight text-slate-900">
-              Settings
-            </h1>
-          </div>
-
-          <div className="flex items-center gap-3 sm:gap-5">
-            <div className="flex items-center gap-2 border-l border-slate-200 pl-3 sm:pl-5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9efff] text-xs font-bold text-blue-700">
-                {initials}
-              </div>
-              <div className="hidden sm:block">
-                <p className="text-xs font-semibold text-slate-800">{user.name}</p>
-                <p className="text-[10px] text-slate-400">
-                  {isAdmin
-                    ? 'Admin / Owner'
-                    : user.role === 'BRANCH_MANAGER'
-                      ? 'Branch Manager'
-                      : 'Staff'}
-                </p>
-              </div>
-              <button
-                onClick={() => void logout()}
-                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
-              >
-                Logout
-              </button>
-            </div>
-          </div>
-        </header>
+        <PageHeader title="Settings" section="Workspace / Management" />
 
         <div className="mx-auto max-w-[1200px] p-5 sm:p-8">
           <div className="mb-7">

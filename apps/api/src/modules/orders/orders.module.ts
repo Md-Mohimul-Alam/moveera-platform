@@ -1,3 +1,4 @@
+
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
@@ -15,6 +16,7 @@ import { OrdersController } from './orders.controller';
 import { OrdersService } from './orders.service';
 
 import { UsersModule } from '../users/users.module';
+import { ShipmentsModule } from '../shipments/shipments.module';
 
 @Module({
   imports: [
@@ -29,6 +31,7 @@ import { UsersModule } from '../users/users.module';
       },
     ]),
     UsersModule,
+    ShipmentsModule,
   ],
   controllers: [OrdersController],
   providers: [OrdersService],

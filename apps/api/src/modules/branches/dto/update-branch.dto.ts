@@ -1,4 +1,6 @@
+
 import {
+  IsBoolean,
   IsOptional,
   IsString,
   MaxLength,
@@ -27,4 +29,8 @@ export class UpdateBranchDto {
   @IsString()
   @MaxLength(100)
   city?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isChinaWarehouse?: boolean;
 }

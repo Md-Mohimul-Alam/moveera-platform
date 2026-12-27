@@ -1,4 +1,3 @@
-
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -17,10 +16,15 @@ async function bootstrap() {
   const mongoUri = configService.getOrThrow<string>('MONGODB_URI');
   const sessionSecret = configService.getOrThrow<string>('SESSION_SECRET');
 
-  // Exact Admin frontend origins allowed to access the API.
+  // Admin frontend origins.
   const adminUrl = configService.getOrThrow<string>('ADMIN_URL');
 
-  const allowedOrigins = adminUrl
+  // Public customer-facing website origins.
+  const publicWebsiteUrl =
+    configService.get<string>('PUBLIC_WEBSITE_URL') || '';
+
+  // Allow both Admin and public website origins.
+  const allowedOrigins = `${adminUrl},${publicWebsiteUrl}`
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
@@ -85,6 +89,7 @@ async function bootstrap() {
   await app.listen(port);
 
   console.log(`MOVEERA API running on port ${port}`);
+  console.log('Allowed frontend origins:', allowedOrigins);
 }
 
 void bootstrap();

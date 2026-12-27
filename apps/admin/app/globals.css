@@ -1,26 +1,78 @@
+
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* MOVEERA brand colors */
+  --moveera-dark: #102f29;
+  --moveera-primary: #173d35;
+  --moveera-hover: #245448;
+  --moveera-gold: #c6a66b;
+  --moveera-gold-secondary: #a68a58;
+
+  /* Application colors */
+  --background: #f7f8fa;
+  --foreground: #26332f;
+  --surface: #ffffff;
+  --muted: #8b9691;
+  --border: #e5e9e6;
+
+  /* Tailwind / shadcn theme variables */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
 }
 
 body {
+  min-height: 100vh;
+  margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
+
+/* Consistent selection branding */
+::selection {
+  background: #dce9e2;
+  color: var(--moveera-dark);
+}
+
+/* Consistent scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5cf;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--moveera-muted);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }

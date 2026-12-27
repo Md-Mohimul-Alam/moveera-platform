@@ -87,6 +87,7 @@ export class UsersController {
   }
 
 
+
   private async validateBranchAssignments(branchIds: string[]) {
     for (const branchId of branchIds) {
       const branch =

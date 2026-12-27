@@ -83,6 +83,7 @@ export class QuotationsService {
 
   private async generateQuotationNumber(): Promise<string> {
     const date = new Date();
+
     const datePart = [
       date.getFullYear(),
       String(date.getMonth() + 1).padStart(2, '0'),
@@ -111,7 +112,11 @@ export class QuotationsService {
   }
 
   private calculateTotals(
-    items: { quantity: number; unitPrice: number }[],
+    items: {
+      description: string;
+      quantity: number;
+      unitPrice: number;
+    }[],
     discount = 0,
     taxPercentage = 0,
     shipping = 0,
@@ -122,9 +127,22 @@ export class QuotationsService {
       );
     }
 
-    const normalizedItems = items.map((item) => {
+    const normalizedItems = items.map((item, index) => {
+      const description = item.description?.trim();
       const quantity = Number(item.quantity);
       const unitPrice = Number(item.unitPrice);
+
+      if (!description) {
+        throw new BadRequestException(
+          `Description is required for quotation item ${index + 1}.`,
+        );
+      }
+
+      if (description.length > 160) {
+        throw new BadRequestException(
+          `Description for quotation item ${index + 1} cannot exceed 160 characters.`,
+        );
+      }
 
       if (
         !Number.isFinite(quantity) ||
@@ -138,6 +156,7 @@ export class QuotationsService {
       }
 
       return {
+        description,
         quantity,
         unitPrice,
         amount: Number((quantity * unitPrice).toFixed(2)),
@@ -184,6 +203,7 @@ export class QuotationsService {
     }
 
     const taxableAmount = subtotal - normalizedDiscount;
+
     const tax = Number(
       ((taxableAmount * normalizedTax) / 100).toFixed(2),
     );
@@ -334,7 +354,9 @@ export class QuotationsService {
         data.discount ?? quotation.discount,
         data.taxPercentage ??
           (quotation.subtotal > 0
-            ? (quotation.tax / (quotation.subtotal - quotation.discount)) * 100
+            ? (quotation.tax /
+                (quotation.subtotal - quotation.discount)) *
+              100
             : 0),
         data.shipping ?? quotation.shipping,
       );
@@ -411,7 +433,6 @@ export class QuotationsService {
     return this.findById(String(quotation._id), actor);
   }
 
-
   async updateStatus(
     id: string,
     data: UpdateQuotationStatusDto,
@@ -444,7 +465,10 @@ export class QuotationsService {
       }
     }
 
-    if (data.status === 'ACCEPTED' || data.status === 'REJECTED') {
+    if (
+      data.status === 'ACCEPTED' ||
+      data.status === 'REJECTED'
+    ) {
       if (quotation.status !== 'SENT') {
         throw new BadRequestException(
           'Only sent quotations can be accepted or rejected.',
@@ -472,5 +496,4 @@ export class QuotationsService {
 
     return this.findById(String(quotation._id), actor);
   }
-
 }

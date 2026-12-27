@@ -1,7 +1,11 @@
 
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-import type { ShipmentStatus } from '@moveera/shared';
+
+import type {
+  ShipmentStatus,
+  ChinaWarehouseStatus,
+} from '@moveera/shared';
 
 export type ShipmentDocument = HydratedDocument<
   Shipment & {
@@ -47,6 +51,47 @@ export class ShipmentStatusHistory {
 export const ShipmentStatusHistorySchema =
   SchemaFactory.createForClass(ShipmentStatusHistory);
 
+/**
+ * Internal China Warehouse operational history.
+ * This history is not exposed through public tracking.
+ */
+@Schema({ _id: false })
+export class ChinaWarehouseHistory {
+  @Prop({
+    type: String,
+    enum: [
+      'EXPECTED',
+      'RECEIVED',
+      'INSPECTION',
+      'READY_FOR_DISPATCH',
+      'DISPATCHED',
+    ],
+    required: true,
+  })
+  status: ChinaWarehouseStatus;
+
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'User',
+    required: true,
+  })
+  updatedBy: Types.ObjectId;
+
+  @Prop({
+    trim: true,
+    maxlength: 500,
+  })
+  note?: string;
+
+  @Prop({
+    default: Date.now,
+  })
+  changedAt: Date;
+}
+
+export const ChinaWarehouseHistorySchema =
+  SchemaFactory.createForClass(ChinaWarehouseHistory);
+
 @Schema({
   timestamps: true,
   collection: 'shipments',
@@ -60,6 +105,16 @@ export class Shipment {
     uppercase: true,
   })
   trackingNumber: string;
+
+  // Links a shipment to the order that created it.
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'Order',
+    unique: true,
+    sparse: true,
+    index: true,
+  })
+  orderId?: Types.ObjectId;
 
   @Prop({ required: true, trim: true, maxlength: 100 })
   senderName: string;
@@ -128,6 +183,25 @@ export class Shipment {
   })
   status: ShipmentStatus;
 
+  @Prop({
+    type: String,
+    enum: [
+      'EXPECTED',
+      'RECEIVED',
+      'INSPECTION',
+      'READY_FOR_DISPATCH',
+      'DISPATCHED',
+    ],
+    index: true,
+  })
+  chinaWarehouseStatus?: ChinaWarehouseStatus;
+
+  @Prop({
+    type: [ChinaWarehouseHistorySchema],
+    default: [],
+  })
+  chinaWarehouseHistory: ChinaWarehouseHistory[];
+
   @Prop({ trim: true, maxlength: 2000 })
   internalNotes?: string;
 
@@ -141,4 +215,5 @@ export class Shipment {
   statusHistory: ShipmentStatusHistory[];
 }
 
-export const ShipmentSchema = SchemaFactory.createForClass(Shipment);
+export const ShipmentSchema =
+  SchemaFactory.createForClass(Shipment);

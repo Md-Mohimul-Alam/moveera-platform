@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ForbiddenException,
@@ -20,6 +21,7 @@ import {
 
 import { ConvertQuotationDto } from './dto/convert-quotation.dto';
 import { UserDocument } from '../users/schemas/user.schema';
+import { ShipmentsService } from '../shipments/shipments.service';
 
 type Actor = UserDocument;
 
@@ -31,6 +33,8 @@ export class OrdersService {
 
     @InjectModel(Quotation.name)
     private readonly quotationModel: Model<QuotationDocument>,
+
+    private readonly shipmentsService: ShipmentsService,
   ) {}
 
   private getBranchIds(actor: Actor): string[] {
@@ -87,6 +91,75 @@ export class OrdersService {
     );
   }
 
+  private buildPackageDescription(items: any[]): string {
+    const description = (items || [])
+      .map((item) => {
+        const itemDescription = String(
+          item.description || '',
+        ).trim();
+
+        const quantity = Number(item.quantity || 0);
+
+        return itemDescription
+          ? `${itemDescription} (Qty: ${quantity})`
+          : '';
+      })
+      .filter(Boolean)
+      .join('; ');
+
+    if (!description) {
+      throw new BadRequestException(
+        'The quotation has no valid item descriptions for shipment creation.',
+      );
+    }
+
+    return description.slice(0, 1000);
+  }
+
+  private async ensureShipment(
+    order: OrderDocument,
+    data: ConvertQuotationDto,
+    actor: Actor,
+  ) {
+    if (order.shipmentId) {
+      return order;
+    }
+
+    const receiverName = order.customer?.name?.trim();
+    const receiverPhone = order.customer?.phone?.trim();
+
+    if (!receiverName || !receiverPhone) {
+      throw new BadRequestException(
+        'The order customer must have a name and phone number before creating a shipment.',
+      );
+    }
+
+    const originBranchId = String(order.branchId);
+
+    const shipment = await this.shipmentsService.createFromConfirmedOrder(
+      {
+        orderId: String(order._id),
+        senderPhone: data.senderPhone,
+        senderEmail: data.senderEmail,
+        originBranchId,
+        destinationBranchId: data.destinationBranchId,
+        receiverName,
+        receiverPhone,
+        receiverEmail: order.customer.email,
+        packageDescription: this.buildPackageDescription(order.items),
+        weightKg: data.weightKg,
+        declaredValue: order.total,
+        internalNotes: data.notes,
+      },
+      actor,
+    );
+
+    order.shipmentId = shipment._id as Types.ObjectId;
+    await order.save();
+
+    return order;
+  }
+
   async convertQuotation(
     data: ConvertQuotationDto,
     actor: Actor,
@@ -101,6 +174,24 @@ export class OrdersService {
       throw new BadRequestException('Invalid quotation ID.');
     }
 
+    if (!Types.ObjectId.isValid(data.destinationBranchId)) {
+      throw new BadRequestException('Invalid destination branch ID.');
+    }
+
+    if (!data.senderPhone?.trim()) {
+      throw new BadRequestException('Sender phone is required.');
+    }
+
+    if (
+      !Number.isFinite(Number(data.weightKg)) ||
+      Number(data.weightKg) < 0.01 ||
+      Number(data.weightKg) > 100000
+    ) {
+      throw new BadRequestException(
+        'Package weight must be between 0.01 and 100000 kg.',
+      );
+    }
+
     const quotation = await this.quotationModel.findOne({
       _id: new Types.ObjectId(data.quotationId),
       ...this.getAccessFilter(actor),
@@ -110,25 +201,32 @@ export class OrdersService {
       throw new NotFoundException('Quotation not found.');
     }
 
-    // Return the existing order if this quotation was
-    // already converted. This makes repeated requests safe.
-    const existingOrder = await this.orderModel
+    let order = await this.orderModel
       .findOne({ quotationId: quotation._id })
-      .populate('branchId')
-      .populate('quotationId')
-      .populate('createdBy', 'name email role')
       .exec();
 
-    if (existingOrder) {
+    // An order may already exist from an earlier conversion.
+    // If it has no shipment yet, this request can complete the link.
+    if (order) {
+      if (!order.shipmentId) {
+        await this.ensureShipment(order, data, actor);
+      }
+
       if (quotation.status !== 'CONVERTED') {
         quotation.status = 'CONVERTED';
-        quotation.orderId = existingOrder._id as Types.ObjectId;
+        quotation.orderId = order._id as Types.ObjectId;
         quotation.convertedAt = new Date();
         quotation.updatedBy = actor._id as Types.ObjectId;
         await quotation.save();
       }
 
-      return existingOrder;
+      return this.orderModel
+        .findById(order._id)
+        .populate('branchId')
+        .populate('quotationId')
+        .populate('shipmentId')
+        .populate('createdBy', 'name email role')
+        .exec();
     }
 
     if (quotation.status !== 'ACCEPTED') {
@@ -151,8 +249,6 @@ export class OrdersService {
     }
 
     const orderNumber = await this.generateOrderNumber();
-
-    let order: OrderDocument;
 
     try {
       order = await this.orderModel.create({
@@ -188,30 +284,59 @@ export class OrdersService {
       if (error?.code === 11000) {
         const duplicate = await this.orderModel
           .findOne({ quotationId: quotation._id })
-          .populate('branchId')
-          .populate('quotationId')
-          .populate('createdBy', 'name email role')
           .exec();
 
         if (duplicate) {
-          return duplicate;
+          order = duplicate;
+        } else {
+          throw error;
         }
+      } else {
+        throw error;
+      }
+    }
+
+    try {
+      await this.ensureShipment(order, data, actor);
+
+      quotation.status = 'CONVERTED';
+      quotation.orderId = order._id as Types.ObjectId;
+      quotation.convertedAt = new Date();
+      quotation.updatedBy = actor._id as Types.ObjectId;
+
+      await quotation.save();
+    } catch (error) {
+      // If shipment creation fails for a newly-created order,
+      // remove the incomplete order so the quotation remains
+      // available for a clean retry.
+      //
+      // Do not delete an order that existed before this request.
+      const orderWasAlreadyPresent = await this.orderModel
+        .countDocuments({
+          quotationId: quotation._id,
+          _id: { $ne: order._id },
+        })
+        .exec();
+
+      if (!orderWasAlreadyPresent && !order.shipmentId) {
+        // Keep the order if a shipment was already created.
+        // A retry can then safely complete the link.
+        await this.orderModel
+          .deleteOne({
+            _id: order._id,
+            shipmentId: { $exists: false },
+          })
+          .exec();
       }
 
       throw error;
     }
 
-    quotation.status = 'CONVERTED';
-    quotation.orderId = order._id as Types.ObjectId;
-    quotation.convertedAt = new Date();
-    quotation.updatedBy = actor._id as Types.ObjectId;
-
-    await quotation.save();
-
     return this.orderModel
       .findById(order._id)
       .populate('branchId')
       .populate('quotationId')
+      .populate('shipmentId')
       .populate('createdBy', 'name email role')
       .exec();
   }
@@ -227,6 +352,7 @@ export class OrdersService {
       .find(this.getAccessFilter(actor))
       .populate('branchId')
       .populate('quotationId')
+      .populate('shipmentId')
       .populate('createdBy', 'name email role')
       .sort({ createdAt: -1 })
       .exec();
@@ -250,6 +376,7 @@ export class OrdersService {
       })
       .populate('branchId')
       .populate('quotationId')
+      .populate('shipmentId')
       .populate('createdBy', 'name email role')
       .exec();
 

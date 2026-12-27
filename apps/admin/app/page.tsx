@@ -1,21 +1,16 @@
-
 'use client';
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ShipmentStatus, ApiResponse } from '@moveera/shared';
-
 import { apiRequest } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppSidebar from '@/components/AppSidebar';
-
 interface Branch {
   _id?: string;
   name?: string;
   code?: string;
   city?: string;
 }
-
 interface Shipment {
   _id: string;
   trackingNumber: string;
@@ -32,14 +27,12 @@ interface Shipment {
     changedAt: string;
   }[];
 }
-
 interface Activity {
   id: string;
   trackingNumber: string;
   status: ShipmentStatus;
   changedAt: string;
 }
-
 const STATUS_LABELS: Record<ShipmentStatus, string> = {
   QUOTATION_REQUESTED: 'Quotation Requested',
   QUOTATION_PREPARED: 'Quotation Prepared',
@@ -56,7 +49,6 @@ const STATUS_LABELS: Record<ShipmentStatus, string> = {
   HELD: 'Held',
   FAILED_DELIVERY: 'Failed Delivery',
 };
-
 function Icon({
   name,
   size = 20,
@@ -64,7 +56,7 @@ function Icon({
   name: string;
   size?: number;
 }) {
-  const paths: Record<string, React.ReactNode> = {
+const paths: Record<string, React.ReactNode> = {
     grid: (
       <>
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -159,7 +151,6 @@ function Icon({
       </>
     ),
   };
-
   return (
     <svg
       width={size}
@@ -176,32 +167,24 @@ function Icon({
     </svg>
   );
 }
-
 function getBranchName(value: Branch | string) {
   return typeof value === 'string'
     ? value
     : value?.name || 'Unknown branch';
 }
-
 function formatDate(value?: string) {
   if (!value) return '—';
-
-  const date = new Date(value);
-
+const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-
   return date.toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
 }
-
 function formatDateTime(value: string) {
-  const date = new Date(value);
-
+const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Unknown date';
-
   return date.toLocaleString('en-GB', {
     day: '2-digit',
     month: 'short',
@@ -209,19 +192,17 @@ function formatDateTime(value: string) {
     minute: '2-digit',
   });
 }
-
 function getErrorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
     : 'Something went wrong. Please try again.';
 }
-
 function StatusBadge({
   status,
 }: {
   status: ShipmentStatus;
 }) {
-  const styles: Partial<Record<ShipmentStatus, string>> = {
+const styles: Partial<Record<ShipmentStatus, string>> = {
     IN_TRANSIT: 'bg-blue-50 text-blue-700',
     PROCESSING: 'bg-amber-50 text-amber-700',
     ARRIVED_IN_BANGLADESH: 'bg-violet-50 text-violet-700',
@@ -231,7 +212,6 @@ function StatusBadge({
     DELAYED: 'bg-rose-50 text-rose-700',
     CANCELLED: 'bg-red-50 text-red-700',
   };
-
   return (
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -243,23 +223,18 @@ function StatusBadge({
     </span>
   );
 }
-
 function DashboardContent() {
-  const { user, logout } = useAuth();
-
-  const [shipments, setShipments] = useState<Shipment[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [today, setToday] = useState('');
-
-  const loadShipments = useCallback(async () => {
+const { user, logout } = useAuth();
+const [shipments, setShipments] = useState<Shipment[]>([]);
+const [loading, setLoading] = useState(true);
+const [error, setError] = useState('');
+const [today, setToday] = useState('');
+const loadShipments = useCallback(async () => {
     setLoading(true);
     setError('');
-
     try {
-      const result =
+const result =
         await apiRequest<ApiResponse<Shipment[]>>('/shipments');
-
       setShipments(result.data || []);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -267,7 +242,6 @@ function DashboardContent() {
       setLoading(false);
     }
   }, []);
-
   useEffect(() => {
     setToday(
       new Date().toLocaleDateString('en-GB', {
@@ -278,14 +252,12 @@ function DashboardContent() {
       }),
     );
   }, []);
-
   useEffect(() => {
     if (user) {
       void loadShipments();
     }
   }, [user, loadShipments]);
-
-  const stats = useMemo(
+const stats = useMemo(
     () => [
       {
         label: 'Total Shipments',
@@ -325,20 +297,16 @@ function DashboardContent() {
     ],
     [shipments],
   );
-
-  const weeklyData = useMemo(() => {
-    const days = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date();
-
+const weeklyData = useMemo(() => {
+const days = Array.from({ length: 7 }, (_, index) => {
+const date = new Date();
       date.setHours(0, 0, 0, 0);
       date.setDate(date.getDate() - (6 - index));
-
-      const key = [
+const key = [
         date.getFullYear(),
         String(date.getMonth() + 1).padStart(2, '0'),
         String(date.getDate()).padStart(2, '0'),
       ].join('-');
-
       return {
         key,
         label: date.toLocaleDateString('en-GB', {
@@ -348,62 +316,50 @@ function DashboardContent() {
         delivered: 0,
       };
     });
-
-    const dayMap = new Map(
+const dayMap = new Map(
       days.map((day) => [day.key, day]),
     );
-
     shipments.forEach((shipment) => {
       if (shipment.createdAt) {
-        const createdDate = new Date(shipment.createdAt);
-        const key = [
+const createdDate = new Date(shipment.createdAt);
+const key = [
           createdDate.getFullYear(),
           String(createdDate.getMonth() + 1).padStart(2, '0'),
           String(createdDate.getDate()).padStart(2, '0'),
         ].join('-');
-
-        const day = dayMap.get(key);
-
+const day = dayMap.get(key);
         if (day) day.created += 1;
       }
-
       shipment.statusHistory?.forEach((history) => {
         if (history.status !== 'DELIVERED') return;
-
-        const changedDate = new Date(history.changedAt);
-        const key = [
+const changedDate = new Date(history.changedAt);
+const key = [
           changedDate.getFullYear(),
           String(changedDate.getMonth() + 1).padStart(2, '0'),
           String(changedDate.getDate()).padStart(2, '0'),
         ].join('-');
-
-        const day = dayMap.get(key);
-
+const day = dayMap.get(key);
         if (day) day.delivered += 1;
       });
     });
-
     return days;
   }, [shipments]);
-
-  const maxWeeklyValue = Math.max(
+const maxWeeklyValue = Math.max(
     1,
     ...weeklyData.map((day) =>
       Math.max(day.created, day.delivered),
     ),
   );
-
-  const statusDistribution = useMemo(() => {
-    const total = shipments.length;
-
-    const groups = [
+const statusDistribution = useMemo(() => {
+const total = shipments.length;
+const groups = [
       {
         label: 'In Transit',
         count: shipments.filter(
           (item) => item.status === 'IN_TRANSIT',
         ).length,
-        color: 'bg-blue-600',
-        hex: '#2563eb',
+        color: 'bg-[#173d35]',
+        hex: '#173d35',
       },
       {
         label: 'Processing',
@@ -419,54 +375,46 @@ function DashboardContent() {
           (item) =>
             item.status === 'RECEIVED_AT_CHINA_WAREHOUSE',
         ).length,
-        color: 'bg-amber-500',
-        hex: '#f59e0b',
+        color: 'bg-[#c6a66b]',
+        hex: '#c6a66b',
       },
       {
         label: 'Delivered',
         count: shipments.filter(
           (item) => item.status === 'DELIVERED',
         ).length,
-        color: 'bg-emerald-500',
-        hex: '#10b981',
+        color: 'bg-[#245448]',
+        hex: '#245448',
       },
     ];
-
-    const grouped = groups.reduce(
+const grouped = groups.reduce(
       (sum, item) => sum + item.count,
       0,
     );
-
     groups.push({
       label: 'Other',
       count: Math.max(0, total - grouped),
-      color: 'bg-slate-300',
-      hex: '#cbd5e1',
+      color: 'bg-[#e5e9e6]',
+      hex: '#e5e9e6',
     });
-
-    let current = 0;
-
-    const gradient =
+let current = 0;
+const gradient =
       total === 0
         ? '#e2e8f0 0% 100%'
         : groups
             .map((item) => {
-              const start = current;
-
+const start = current;
               current += (item.count / total) * 100;
-
               return `${item.hex} ${start}% ${current}%`;
             })
             .join(', ');
-
     return {
       groups,
       gradient,
       total,
     };
   }, [shipments]);
-
-  const recentShipments = useMemo(() => {
+const recentShipments = useMemo(() => {
     return [...shipments]
       .sort(
         (a, b) =>
@@ -475,10 +423,8 @@ function DashboardContent() {
       )
       .slice(0, 5);
   }, [shipments]);
-
-  const recentActivities = useMemo(() => {
-    const activities: Activity[] = [];
-
+const recentActivities = useMemo(() => {
+const activities: Activity[] = [];
     shipments.forEach((shipment) => {
       shipment.statusHistory?.forEach((history, index) => {
         activities.push({
@@ -489,7 +435,6 @@ function DashboardContent() {
         });
       });
     });
-
     return activities
       .filter((item) => item.changedAt)
       .sort(
@@ -499,63 +444,52 @@ function DashboardContent() {
       )
       .slice(0, 5);
   }, [shipments]);
-
   if (!user) return null;
-
-  const initials = user.name
+const initials = user.name
     .split(' ')
     .map((part) => part[0])
     .join('')
     .slice(0, 2)
     .toUpperCase();
-
-  const roleLabel =
+const roleLabel =
     user.role === 'ADMIN_OWNER'
       ? 'Admin / Owner'
       : user.role === 'BRANCH_MANAGER'
         ? 'Branch Manager'
         : 'Staff';
-
   return (
-    <div className="min-h-screen bg-[#f6f8fc] text-slate-800">
+    <div className="min-h-screen bg-[#f7f8fa] text-[#26332f]">
       <AppSidebar
         role={user.role}
         userName={user.name}
       />
-
       <main className="min-h-screen lg:ml-64">
-        <header className="sticky top-0 z-10 flex h-[78px] items-center justify-between border-b border-slate-200/80 bg-white/90 px-5 backdrop-blur-xl sm:px-8">
+        <header className="sticky top-0 z-10 flex h-[78px] items-center justify-between border-b border-[#e5e9e6] bg-white/95 px-5 backdrop-blur-xl sm:px-8">
           <div>
             <p className="text-xs text-slate-400">
               Workspace / Overview
             </p>
-
             <h1 className="mt-1 text-lg font-bold tracking-tight text-slate-900">
               Dashboard
             </h1>
           </div>
-
           <div className="flex items-center gap-3 sm:gap-5">
             <div className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-400 sm:flex">
               <Icon name="search" size={15} />
               Shipment dashboard
             </div>
-
             <div className="flex items-center gap-2 border-l border-slate-200 pl-3 sm:pl-5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9efff] text-xs font-bold text-blue-700">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#edf3ef] text-xs font-bold text-[#173d35]">
                 {initials}
               </div>
-
               <div className="hidden sm:block">
                 <p className="text-xs font-semibold text-slate-800">
                   {user.name}
                 </p>
-
                 <p className="text-[10px] text-slate-400">
                   {roleLabel}
                 </p>
               </div>
-
               <button
                 onClick={() => void logout()}
                 className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
@@ -565,35 +499,29 @@ function DashboardContent() {
             </div>
           </div>
         </header>
-
         <div className="mx-auto max-w-[1500px] p-5 sm:p-8">
           <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="text-sm text-slate-500">
                 {today || ' '}
               </p>
-
               <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900">
                 Welcome back
               </h2>
-
               <p className="mt-1 text-sm text-slate-500">
                 Here's what's happening across your logistics operations.
               </p>
             </div>
-
             <a
               href="/shipments"
-              className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
+              className="rounded-lg bg-[#173d35] px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-[#173d35]/20 transition hover:bg-[#245448]"
             >
               + View Shipments
             </a>
           </div>
-
           {error && (
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               <span>{error}</span>
-
               <button
                 onClick={() => void loadShipments()}
                 className="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-red-100"
@@ -602,7 +530,6 @@ function DashboardContent() {
               </button>
             </div>
           )}
-
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {stats.map((stat) => (
               <div
@@ -613,22 +540,20 @@ function DashboardContent() {
                   <p className="text-xs font-medium text-slate-500">
                     {stat.label}
                   </p>
-
                   <span
                     className={`flex h-9 w-9 items-center justify-center rounded-lg ${
                       stat.color === 'blue'
-                        ? 'bg-blue-50 text-blue-600'
+                        ? 'bg-[#edf3ef] text-[#173d35]'
                         : stat.color === 'violet'
                           ? 'bg-violet-50 text-violet-600'
                           : stat.color === 'amber'
-                            ? 'bg-amber-50 text-amber-600'
-                            : 'bg-emerald-50 text-emerald-600'
+                            ? 'bg-[#f5f0e6] text-[#a68a58]'
+                            : 'bg-[#edf3ef] text-[#245448]'
                     }`}
                   >
                     <Icon name={stat.icon} size={18} />
                   </span>
                 </div>
-
                 <div className="mt-4">
                   <p className="text-3xl font-bold tracking-tight text-slate-900">
                     {loading
@@ -636,14 +561,12 @@ function DashboardContent() {
                       : stat.value.toLocaleString()}
                   </p>
                 </div>
-
                 <p className="mt-2 text-[11px] text-slate-400">
                   {stat.note}
                 </p>
               </div>
             ))}
           </section>
-
           <section className="mt-6 grid gap-6 xl:grid-cols-[1.55fr_1fr]">
             <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -651,17 +574,14 @@ function DashboardContent() {
                   <h3 className="text-sm font-bold text-slate-900">
                     Shipment Overview
                   </h3>
-
                   <p className="mt-1 text-xs text-slate-400">
                     Shipments created and delivered over the last 7 days
                   </p>
                 </div>
-
                 <span className="rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-medium text-slate-600">
                   Last 7 days
                 </span>
               </div>
-
               <div className="mt-7 flex h-[190px] items-end justify-between gap-2 border-b border-slate-100 pb-2">
                 {weeklyData.map((day) => (
                   <div
@@ -681,9 +601,8 @@ function DashboardContent() {
                                 )
                           }%`,
                         }}
-                        className="w-3 rounded-t-sm bg-blue-600 sm:w-5"
+                        className="w-3 rounded-t-sm bg-[#173d35] sm:w-5"
                       />
-
                       <div
                         title={`${day.delivered} delivered`}
                         style={{
@@ -696,41 +615,35 @@ function DashboardContent() {
                                 )
                           }%`,
                         }}
-                        className="hidden w-3 rounded-t-sm bg-blue-200 sm:block"
+                        className="hidden w-3 rounded-t-sm bg-[#c6a66b] sm:block"
                       />
                     </div>
-
                     <span className="text-[10px] text-slate-400">
                       {day.label}
                     </span>
                   </div>
                 ))}
               </div>
-
               <div className="mt-4 flex flex-wrap gap-5 text-[10px] text-slate-500">
                 <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-sm bg-blue-600" />
+                  <span className="h-2 w-2 rounded-sm bg-[#173d35]" />
                   Shipments created
                 </span>
-
                 <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-sm bg-blue-200" />
+                  <span className="h-2 w-2 rounded-sm bg-[#c6a66b]" />
                   Shipments delivered
                 </span>
               </div>
             </div>
-
             <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
                   Shipment Status
                 </h3>
-
                 <p className="mt-1 text-xs text-slate-400">
                   Current distribution by status
                 </p>
               </div>
-
               <div className="mt-7 flex items-center gap-6">
                 <div
                   className="relative flex h-32 w-32 shrink-0 items-center justify-center rounded-full"
@@ -744,13 +657,11 @@ function DashboardContent() {
                         ? '—'
                         : statusDistribution.total.toLocaleString()}
                     </span>
-
                     <span className="text-[9px] text-slate-400">
                       Total
                     </span>
                   </div>
                 </div>
-
                 <div className="flex-1 space-y-3">
                   {statusDistribution.groups.map((group) => (
                     <div
@@ -763,7 +674,6 @@ function DashboardContent() {
                         />
                         {group.label}
                       </span>
-
                       <span className="font-semibold text-slate-800">
                         {loading
                           ? '—'
@@ -775,7 +685,6 @@ function DashboardContent() {
               </div>
             </div>
           </section>
-
           <section className="mt-6 grid gap-6 xl:grid-cols-[1.55fr_1fr]">
             <div className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm shadow-slate-200/40">
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6">
@@ -783,20 +692,17 @@ function DashboardContent() {
                   <h3 className="text-sm font-bold text-slate-900">
                     Recent Shipments
                   </h3>
-
                   <p className="mt-1 text-xs text-slate-400">
                     Latest shipment records
                   </p>
                 </div>
-
                 <a
                   href="/shipments"
-                  className="text-xs font-semibold text-blue-600 hover:text-blue-700"
+                  className="text-xs font-semibold text-[#173d35] hover:text-[#245448]"
                 >
                   View all shipments →
                 </a>
               </div>
-
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[650px] text-left">
                   <thead className="border-y border-slate-100 bg-slate-50/70">
@@ -810,7 +716,6 @@ function DashboardContent() {
                       <th className="px-4 py-3">Date</th>
                     </tr>
                   </thead>
-
                   <tbody className="divide-y divide-slate-100">
                     {loading ? (
                       <tr>
@@ -836,24 +741,20 @@ function DashboardContent() {
                           key={shipment._id}
                           className="text-xs transition hover:bg-slate-50/70"
                         >
-                          <td className="whitespace-nowrap px-5 py-4 font-semibold text-blue-700 sm:px-6">
+                          <td className="whitespace-nowrap px-5 py-4 font-semibold text-[#173d35] sm:px-6">
                             {shipment.trackingNumber}
                           </td>
-
                           <td className="whitespace-nowrap px-4 py-4 font-medium text-slate-700">
                             {shipment.senderName || '—'}
                           </td>
-
                           <td className="whitespace-nowrap px-4 py-4 text-slate-500">
                             {getBranchName(shipment.originBranchId)}
                             {' → '}
                             {getBranchName(shipment.destinationBranchId)}
                           </td>
-
                           <td className="whitespace-nowrap px-4 py-4">
                             <StatusBadge status={shipment.status} />
                           </td>
-
                           <td className="whitespace-nowrap px-4 py-4 text-slate-400">
                             {formatDate(shipment.createdAt)}
                           </td>
@@ -864,22 +765,18 @@ function DashboardContent() {
                 </table>
               </div>
             </div>
-
             <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-sm shadow-slate-200/40 sm:p-6">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
                     Recent Activity
                   </h3>
-
                   <p className="mt-1 text-xs text-slate-400">
                     Latest shipment status updates
                   </p>
                 </div>
-
                 <Icon name="clock" size={18} />
               </div>
-
               <div className="mt-6 space-y-6">
                 {loading ? (
                   <p className="text-xs text-slate-400">
@@ -895,19 +792,16 @@ function DashboardContent() {
                       key={activity.id}
                       className="flex gap-3"
                     >
-                      <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+                      <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#edf3ef] text-[#173d35]">
                         <Icon name="clock" size={15} />
                       </span>
-
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-semibold text-slate-800">
                           {STATUS_LABELS[activity.status]}
                         </p>
-
                         <p className="mt-1 text-[11px] text-slate-500">
                           {activity.trackingNumber}
                         </p>
-
                         <p className="mt-1.5 text-[10px] text-slate-400">
                           {formatDateTime(activity.changedAt)}
                         </p>
@@ -918,12 +812,10 @@ function DashboardContent() {
               </div>
             </div>
           </section>
-
           <footer className="mt-8 flex flex-wrap justify-between gap-2 border-t border-slate-200 pt-5 text-[10px] text-slate-400">
             <span>
               © MOVEERA Logistics. All rights reserved.
             </span>
-
             <span>Admin Portal · Version 1.0</span>
           </footer>
         </div>
@@ -931,7 +823,6 @@ function DashboardContent() {
     </div>
   );
 }
-
 export default function Home() {
   return (
     <ProtectedRoute>

@@ -12,6 +12,7 @@ import { UsersModule } from './modules/users/users.module';
 import { BranchesModule } from './modules/branches/branches.module';
 import { ShipmentsModule } from './modules/shipments/shipments.module';
 import { QuotationsModule } from './modules/quotations/quotations.module';
+import { QuoteInquiriesModule } from './modules/quote-inquiries/quote-inquiries.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { SettingsModule } from './modules/settings/settings.module';
 
@@ -38,6 +39,7 @@ import { RolesGuard } from './modules/auth/guards/roles.guard';
     BranchesModule,
     ShipmentsModule,
     QuotationsModule,
+    QuoteInquiriesModule,
     OrdersModule,
     SettingsModule,
   ],

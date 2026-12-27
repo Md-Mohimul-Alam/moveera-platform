@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -49,6 +50,18 @@ export class BranchesController {
   async findAccessible(@Req() request: Request) {
     const actor = await this.getActor(request);
     const branches = await this.branchesService.findAccessible(actor);
+
+    return {
+      success: true,
+      data: branches,
+    };
+  }
+
+  // Active destination branches for order-to-shipment conversion.
+  @Get('destinations')
+  @Roles('ADMIN_OWNER', 'BRANCH_MANAGER')
+  async findDestinations() {
+    const branches = await this.branchesService.findActive();
 
     return {
       success: true,

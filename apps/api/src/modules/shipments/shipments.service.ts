@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ForbiddenException,
@@ -11,6 +12,7 @@ import { randomBytes } from 'crypto';
 import {
   getAllowedNextStatuses,
   type ShipmentStatus,
+  type ChinaWarehouseStatus,
 } from '@moveera/shared';
 
 import {
@@ -55,6 +57,24 @@ const STAFF_STATUSES: ShipmentStatus[] = [
   'FAILED_DELIVERY',
 ];
 
+const CHINA_WAREHOUSE_STATUSES: ChinaWarehouseStatus[] = [
+  'EXPECTED',
+  'RECEIVED',
+  'INSPECTION',
+  'READY_FOR_DISPATCH',
+  'DISPATCHED',
+];
+
+const CHINA_WAREHOUSE_TRANSITIONS: Record<
+  ChinaWarehouseStatus,
+  ChinaWarehouseStatus[]
+> = {
+  EXPECTED: ['RECEIVED'],
+  RECEIVED: ['INSPECTION'],
+  INSPECTION: ['READY_FOR_DISPATCH'],
+  READY_FOR_DISPATCH: ['INSPECTION', 'DISPATCHED'],
+  DISPATCHED: [],
+};
 
 @Injectable()
 export class ShipmentsService {
@@ -90,7 +110,9 @@ export class ShipmentsService {
   }
 
   private getAccessibleBranchIds(actor: UserDocument): string[] {
-    return actor.branchIds.map((id) => id.toString());
+    return (actor.branchIds || []).map((id) =>
+      this.getReferenceId(id),
+    );
   }
 
   private getAccessFilter(actor: UserDocument) {
@@ -106,6 +128,70 @@ export class ShipmentsService {
         { destinationBranchId: { $in: branchIds } },
       ],
     };
+  }
+
+  private async getChinaWarehouseBranch() {
+    return this.branchesService.findChinaWarehouse();
+  }
+
+  private async isChinaWarehouseOrigin(
+    originBranchId: unknown,
+  ): Promise<boolean> {
+    try {
+      const warehouse = await this.getChinaWarehouseBranch();
+
+      return (
+        this.getReferenceId(originBranchId) ===
+        this.getReferenceId(warehouse._id)
+      );
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return false;
+      }
+
+      throw error;
+    }
+  }
+
+  private async assertChinaWarehouseAccess(
+    actor: UserDocument,
+    warehouseBranchId: string,
+  ) {
+    if (actor.role === 'ADMIN_OWNER') {
+      return;
+    }
+
+    const assignedBranchIds = this.getAccessibleBranchIds(actor);
+
+    if (!assignedBranchIds.includes(warehouseBranchId)) {
+      throw new ForbiddenException(
+        'You must be assigned to the China Warehouse branch to access this workflow',
+      );
+    }
+  }
+
+  private async assertWarehouseShipment(
+    shipment: ShipmentDocument,
+    actor: UserDocument,
+  ) {
+    const warehouse = await this.getChinaWarehouseBranch();
+    const warehouseBranchId = this.getReferenceId(warehouse._id);
+    const originBranchId = this.getReferenceId(
+      shipment.originBranchId,
+    );
+
+    if (originBranchId !== warehouseBranchId) {
+      throw new BadRequestException(
+        'This shipment does not originate from the designated China Warehouse branch',
+      );
+    }
+
+    await this.assertChinaWarehouseAccess(
+      actor,
+      warehouseBranchId,
+    );
+
+    return warehouseBranchId;
   }
 
   private async generateTrackingNumber(): Promise<string> {
@@ -140,15 +226,22 @@ export class ShipmentsService {
     destinationBranchId: string,
     actor: UserDocument,
   ) {
-    const origin = await this.branchesService.findById(originBranchId);
-    const destination =
-      await this.branchesService.findById(destinationBranchId);
+    if (
+      !Types.ObjectId.isValid(originBranchId) ||
+      !Types.ObjectId.isValid(destinationBranchId)
+    ) {
+      throw new BadRequestException('Invalid shipment branch ID.');
+    }
 
     if (originBranchId === destinationBranchId) {
       throw new BadRequestException(
         'Origin and destination branches must be different',
       );
     }
+
+    const origin = await this.branchesService.findById(originBranchId);
+    const destination =
+      await this.branchesService.findById(destinationBranchId);
 
     if (!origin.isActive || !destination.isActive) {
       throw new BadRequestException(
@@ -182,7 +275,9 @@ export class ShipmentsService {
       ...data,
       trackingNumber,
       originBranchId: new Types.ObjectId(data.originBranchId),
-      destinationBranchId: new Types.ObjectId(data.destinationBranchId),
+      destinationBranchId: new Types.ObjectId(
+        data.destinationBranchId,
+      ),
       declaredValue: data.declaredValue ?? 0,
       status: 'QUOTATION_REQUESTED',
       createdBy: actor._id,
@@ -197,6 +292,138 @@ export class ShipmentsService {
     });
   }
 
+  /**
+   * Creates a shipment from a confirmed order.
+   * Orders originating from the designated China Warehouse
+   * branch enter the warehouse workflow as EXPECTED.
+   */
+  async createFromConfirmedOrder(
+    data: {
+      orderId: string;
+      senderPhone: string;
+      senderEmail?: string;
+      originBranchId: string;
+      destinationBranchId: string;
+      receiverName: string;
+      receiverPhone: string;
+      receiverEmail?: string;
+      packageDescription: string;
+      weightKg: number;
+      declaredValue: number;
+      internalNotes?: string;
+    },
+    actor: UserDocument,
+  ): Promise<ShipmentDocument> {
+    if (!Types.ObjectId.isValid(data.orderId)) {
+      throw new BadRequestException('Invalid order ID.');
+    }
+
+    const orderId = new Types.ObjectId(data.orderId);
+
+    const existingShipment = await this.shipmentModel
+      .findOne({ orderId })
+      .exec();
+
+    if (existingShipment) {
+      return existingShipment;
+    }
+
+    await this.validateBranches(
+      data.originBranchId,
+      data.destinationBranchId,
+      actor,
+    );
+
+    if (!data.senderPhone?.trim()) {
+      throw new BadRequestException('Sender phone is required.');
+    }
+
+    if (!data.receiverName?.trim() || !data.receiverPhone?.trim()) {
+      throw new BadRequestException(
+        'Receiver name and phone are required.',
+      );
+    }
+
+    if (
+      !Number.isFinite(data.weightKg) ||
+      data.weightKg < 0.01 ||
+      data.weightKg > 100000
+    ) {
+      throw new BadRequestException(
+        'Package weight must be between 0.01 and 100000 kg.',
+      );
+    }
+
+    if (!data.packageDescription?.trim()) {
+      throw new BadRequestException(
+        'Package description is required.',
+      );
+    }
+
+    const trackingNumber = await this.generateTrackingNumber();
+    const isWarehouseShipment = await this.isChinaWarehouseOrigin(
+      data.originBranchId,
+    );
+
+    const now = new Date();
+
+    try {
+      return await this.shipmentModel.create({
+        orderId,
+        trackingNumber,
+        senderName: 'MOVEERA Limited',
+        senderPhone: data.senderPhone.trim(),
+        senderEmail: data.senderEmail?.trim() || undefined,
+        receiverName: data.receiverName.trim(),
+        receiverPhone: data.receiverPhone.trim(),
+        receiverEmail: data.receiverEmail?.trim() || undefined,
+        originBranchId: new Types.ObjectId(data.originBranchId),
+        destinationBranchId: new Types.ObjectId(
+          data.destinationBranchId,
+        ),
+        packageDescription: data.packageDescription.trim(),
+        weightKg: data.weightKg,
+        declaredValue: data.declaredValue ?? 0,
+        status: 'ORDER_CONFIRMED',
+        internalNotes: data.internalNotes?.trim() || undefined,
+        createdBy: actor._id,
+        statusHistory: [
+          {
+            status: 'ORDER_CONFIRMED',
+            updatedBy: actor._id,
+            note: 'Shipment created from confirmed order',
+            changedAt: now,
+          },
+        ],
+        ...(isWarehouseShipment
+          ? {
+              chinaWarehouseStatus: 'EXPECTED',
+              chinaWarehouseHistory: [
+                {
+                  status: 'EXPECTED',
+                  updatedBy: actor._id,
+                  note: 'Order confirmed; awaiting physical arrival at China warehouse.',
+                  changedAt: now,
+                },
+              ],
+            }
+          : {}),
+      });
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        const duplicate = await this.shipmentModel
+          .findOne({ orderId })
+          .exec();
+
+        if (duplicate) {
+          return duplicate;
+        }
+      }
+
+      throw error;
+    }
+  }
+
   async findAll(actor: UserDocument): Promise<ShipmentDocument[]> {
     return this.shipmentModel
       .find(this.getAccessFilter(actor))
@@ -208,8 +435,33 @@ export class ShipmentsService {
       .exec();
   }
 
-  // Public tracking lookup.
-  // Only returns customer-safe shipment information.
+  async findChinaWarehouseShipments(
+    actor: UserDocument,
+  ): Promise<ShipmentDocument[]> {
+    const warehouse = await this.getChinaWarehouseBranch();
+    const warehouseBranchId = this.getReferenceId(warehouse._id);
+
+    await this.assertChinaWarehouseAccess(
+      actor,
+      warehouseBranchId,
+    );
+
+    return this.shipmentModel
+      .find({
+        originBranchId: new Types.ObjectId(warehouseBranchId),
+        chinaWarehouseStatus: {
+          $in: CHINA_WAREHOUSE_STATUSES,
+        },
+      })
+      .populate('originBranchId', 'name code city')
+      .populate('destinationBranchId', 'name code city')
+      .populate('createdBy', 'name email')
+      .populate('assignedTo', 'name email')
+      .populate('chinaWarehouseHistory.updatedBy', 'name')
+      .sort({ updatedAt: -1 })
+      .exec();
+  }
+
   async trackPublic(trackingNumber: string) {
     const normalizedTrackingNumber = trackingNumber
       .trim()
@@ -286,6 +538,7 @@ export class ShipmentsService {
       .populate('createdBy', 'name email')
       .populate('assignedTo', 'name email')
       .populate('statusHistory.updatedBy', 'name')
+      .populate('chinaWarehouseHistory.updatedBy', 'name')
       .exec();
 
     if (!shipment) {
@@ -300,8 +553,6 @@ export class ShipmentsService {
     data: UpdateShipmentDto,
     actor: UserDocument,
   ): Promise<ShipmentDocument> {
-    // Staff cannot edit general shipment information.
-    // They can only update operational statuses.
     if (actor.role === 'STAFF') {
       throw new ForbiddenException(
         'Staff can only update shipment statuses and operational notes',
@@ -324,6 +575,22 @@ export class ShipmentsService {
       );
     }
 
+    const routeChanged =
+      originBranchId !== undefined ||
+      destinationBranchId !== undefined;
+
+    if (routeChanged) {
+      const isWarehouseLinked =
+        !!shipment.chinaWarehouseStatus ||
+        (await this.isChinaWarehouseOrigin(shipment.originBranchId));
+
+      if (isWarehouseLinked) {
+        throw new BadRequestException(
+          'The route of a China Warehouse shipment cannot be changed through the regular shipment update endpoint.',
+        );
+      }
+    }
+
     const nextOriginId =
       originBranchId ??
       this.getReferenceId(shipment.originBranchId);
@@ -331,10 +598,6 @@ export class ShipmentsService {
     const nextDestinationId =
       destinationBranchId ??
       this.getReferenceId(shipment.destinationBranchId);
-
-    const routeChanged =
-      originBranchId !== undefined ||
-      destinationBranchId !== undefined;
 
     if (routeChanged) {
       await this.validateBranches(
@@ -381,6 +644,7 @@ export class ShipmentsService {
       const currentAssignedId = this.getReferenceId(
         shipment.assignedTo,
       );
+
       const currentAssignedUser =
         await this.usersService.findById(currentAssignedId);
 
@@ -398,6 +662,108 @@ export class ShipmentsService {
     }
 
     Object.assign(shipment, editableData);
+
+    await shipment.save();
+
+    return this.findById(id, actor);
+  }
+
+  async updateChinaWarehouseStatus(
+    id: string,
+    status: Exclude<ChinaWarehouseStatus, 'EXPECTED'>,
+    note: string,
+    actor: UserDocument,
+  ): Promise<ShipmentDocument> {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new NotFoundException('Shipment not found');
+    }
+
+    if (
+      !CHINA_WAREHOUSE_STATUSES.includes(status)
+    ) {
+      throw new BadRequestException(
+        'Invalid China Warehouse status',
+      );
+    }
+
+    if (!note?.trim()) {
+      throw new BadRequestException(
+        'A note is required for every China Warehouse update',
+      );
+    }
+
+    if (note.trim().length > 500) {
+      throw new BadRequestException(
+        'Warehouse note cannot exceed 500 characters',
+      );
+    }
+
+    const shipment = await this.findById(id, actor);
+
+    await this.assertWarehouseShipment(shipment, actor);
+
+    const currentStatus = shipment.chinaWarehouseStatus;
+
+    if (!currentStatus) {
+      throw new BadRequestException(
+        'This shipment has no China Warehouse workflow record. Existing shipments must be initialized before warehouse updates.',
+      );
+    }
+
+    const allowedNextStatuses =
+      CHINA_WAREHOUSE_TRANSITIONS[currentStatus];
+
+    if (!allowedNextStatuses.includes(status)) {
+      throw new BadRequestException(
+        `China Warehouse shipment cannot transition from ${currentStatus} to ${status}`,
+      );
+    }
+
+    const now = new Date();
+
+    let nextShipmentStatus: ShipmentStatus | undefined;
+
+    if (status === 'RECEIVED') {
+      nextShipmentStatus = 'RECEIVED_AT_CHINA_WAREHOUSE';
+    } else if (
+      status === 'INSPECTION' &&
+      shipment.status === 'RECEIVED_AT_CHINA_WAREHOUSE'
+    ) {
+      nextShipmentStatus = 'PROCESSING';
+    } else if (status === 'DISPATCHED') {
+      nextShipmentStatus = 'IN_TRANSIT';
+    }
+
+    if (nextShipmentStatus) {
+      const allowedShipmentStatuses = getAllowedNextStatuses(
+        shipment.status,
+        shipment.statusHistory,
+      );
+
+      if (!allowedShipmentStatuses.includes(nextShipmentStatus)) {
+        throw new BadRequestException(
+          `The shipment lifecycle does not allow ${nextShipmentStatus} from ${shipment.status}. Resolve the shipment lifecycle status before updating the warehouse stage.`,
+        );
+      }
+
+      shipment.status = nextShipmentStatus;
+
+      shipment.statusHistory.push({
+        status: nextShipmentStatus,
+        updatedBy: actor._id,
+        note: `Automatically synchronized from China Warehouse stage: ${status}. ${note.trim()}`,
+        changedAt: now,
+      });
+    }
+
+    shipment.chinaWarehouseStatus = status;
+
+    shipment.chinaWarehouseHistory.push({
+      status,
+      updatedBy: actor._id,
+      note: note.trim(),
+      changedAt: now,
+    });
 
     await shipment.save();
 
@@ -423,6 +789,43 @@ export class ShipmentsService {
       throw new ForbiddenException(
         'Staff can only update operational shipment statuses',
       );
+    }
+
+    const isWarehouseOrigin = await this.isChinaWarehouseOrigin(
+      shipment.originBranchId,
+    );
+
+    const isWarehouseLinked =
+      isWarehouseOrigin || !!shipment.chinaWarehouseStatus;
+
+    if (isWarehouseLinked) {
+      if (status === 'RECEIVED_AT_CHINA_WAREHOUSE') {
+        throw new BadRequestException(
+          'Use the China Warehouse workflow to record physical receipt.',
+        );
+      }
+
+      if (
+        status === 'PROCESSING' &&
+        ![
+          'INSPECTION',
+          'READY_FOR_DISPATCH',
+          'DISPATCHED',
+        ].includes(shipment.chinaWarehouseStatus || '')
+      ) {
+        throw new BadRequestException(
+          'This shipment must enter the China Warehouse inspection workflow before processing.',
+        );
+      }
+
+      if (
+        status === 'IN_TRANSIT' &&
+        shipment.chinaWarehouseStatus !== 'DISPATCHED'
+      ) {
+        throw new BadRequestException(
+          'This shipment must be dispatched from the China Warehouse before entering transit.',
+        );
+      }
     }
 
     const allowedNextStatuses = getAllowedNextStatuses(

@@ -1,3 +1,4 @@
+
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 
@@ -42,6 +43,22 @@ export class Branch {
     default: true,
   })
   isActive: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  isChinaWarehouse: boolean;
 }
 
 export const BranchSchema = SchemaFactory.createForClass(Branch);
+
+BranchSchema.index(
+  { isChinaWarehouse: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      isChinaWarehouse: true,
+    },
+  },
+);
