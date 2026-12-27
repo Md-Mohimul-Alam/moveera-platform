@@ -438,8 +438,21 @@ export class ShipmentsService {
   }
 
   async findAll(actor: UserDocument): Promise<ShipmentDocument[]> {
+    const filter = this.getAccessFilter(actor);
+
+    console.log('========== SHIPMENT DEBUG ==========');
+    console.log('Actor ID:', actor._id);
+    console.log('Actor role:', actor.role);
+    console.log('Actor branchIds:', actor.branchIds);
+    console.log('Access filter:', JSON.stringify(filter));
+    console.log('Database:', this.shipmentModel.db.name);
+
+    const count = await this.shipmentModel.countDocuments(filter);
+    console.log('Matching shipment count:', count);
+    console.log('====================================');
+
     return this.shipmentModel
-      .find(this.getAccessFilter(actor))
+      .find(filter)
       .populate('originBranchId', 'name code city')
       .populate('destinationBranchId', 'name code city')
       .populate('createdBy', 'name email')
