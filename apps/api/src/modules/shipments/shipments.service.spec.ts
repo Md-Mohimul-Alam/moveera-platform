@@ -20,6 +20,10 @@ describe('ShipmentsService permissions and China Warehouse workflow', () => {
     findChinaWarehouse: jest.Mock;
   };
 
+  let settingsService: {
+    getSettings: jest.Mock;
+  };
+
   let shipment: any;
 
   const createActor = (
@@ -58,10 +62,18 @@ describe('ShipmentsService permissions and China Warehouse workflow', () => {
       }),
     };
 
+    settingsService = {
+      getSettings: jest.fn().mockResolvedValue({
+        allowStaffShipmentStatusUpdates: true,
+        requireShipmentStatusNoteForExceptions: true,
+      }),
+    };
+
     service = new ShipmentsService(
       {} as any,
       branchesService as any,
       {} as any,
+      settingsService as any,
     );
 
     shipment = createShipment({
@@ -222,6 +234,100 @@ describe('ShipmentsService permissions and China Warehouse workflow', () => {
     );
 
     expect(shipment.status).toBe('IN_TRANSIT');
+    expect(shipment.save).toHaveBeenCalledTimes(1);
+  });
+
+  // ============================================================
+  // OPERATIONAL SETTINGS TESTS
+  // ============================================================
+
+  it('blocks STAFF generic status updates when disabled in settings', async () => {
+    const actor = createActor('STAFF', [otherBranchId]);
+
+    settingsService.getSettings.mockResolvedValue({
+      allowStaffShipmentStatusUpdates: false,
+      requireShipmentStatusNoteForExceptions: true,
+    });
+
+    await expect(
+      service.updateStatus(
+        shipmentId,
+        'IN_TRANSIT',
+        'Shipment dispatched',
+        actor,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(shipment.save).not.toHaveBeenCalled();
+  });
+
+  it('blocks STAFF China Warehouse updates when disabled in settings', async () => {
+    const actor = createActor('STAFF', [warehouseBranchId]);
+
+    shipment = createShipment({
+      originBranchId: warehouseBranchId,
+      chinaWarehouseStatus: 'EXPECTED',
+      status: 'ORDER_CONFIRMED',
+    });
+
+    jest.spyOn(service, 'findById').mockResolvedValue(
+      shipment as ShipmentDocument,
+    );
+
+    settingsService.getSettings.mockResolvedValue({
+      allowStaffShipmentStatusUpdates: false,
+      requireShipmentStatusNoteForExceptions: true,
+    });
+
+    await expect(
+      service.updateChinaWarehouseStatus(
+        shipmentId,
+        'RECEIVED',
+        'Parcel received',
+        actor,
+      ),
+    ).rejects.toThrow(ForbiddenException);
+
+    expect(shipment.save).not.toHaveBeenCalled();
+  });
+
+  it('requires a note for exception statuses when enabled', async () => {
+    const actor = createActor('BRANCH_MANAGER', []);
+
+    settingsService.getSettings.mockResolvedValue({
+      allowStaffShipmentStatusUpdates: true,
+      requireShipmentStatusNoteForExceptions: true,
+    });
+
+    await expect(
+      service.updateStatus(
+        shipmentId,
+        'DELAYED',
+        '   ',
+        actor,
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(shipment.save).not.toHaveBeenCalled();
+  });
+
+  it('allows exception status updates without a note when disabled', async () => {
+    const actor = createActor('BRANCH_MANAGER', []);
+
+    settingsService.getSettings.mockResolvedValue({
+      allowStaffShipmentStatusUpdates: true,
+      requireShipmentStatusNoteForExceptions: false,
+    });
+
+    await service.updateStatus(
+      shipmentId,
+      'DELAYED',
+      undefined,
+      actor,
+    );
+
+    expect(shipment.status).toBe('DELAYED');
+    expect(shipment.statusHistory[1].note).toBeUndefined();
     expect(shipment.save).toHaveBeenCalledTimes(1);
   });
 
