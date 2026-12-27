@@ -230,12 +230,9 @@ export default function ChinaWarehousePage() {
     (shipment: Shipment): boolean => {
       if (user?.role === 'ADMIN_OWNER') return true;
 
-      const userWithBranches = user as
-        | (typeof user & {
-            branchIds?: Array<string | { _id?: string; id?: string }>;
-          })
-        | null
-        | undefined;
+      const userWithBranches = user as unknown as {
+        branchIds?: Array<string | { _id?: string; id?: string }>;
+      } | null;
 
       const assignedBranchIds = userWithBranches?.branchIds ?? [];
       const warehouseBranchId = getBranchId(shipment.originBranchId);
