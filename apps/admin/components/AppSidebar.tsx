@@ -58,6 +58,7 @@ export default function AppSidebar({
               {
                 title: 'Commercial',
                 items: [
+                  { label: 'Quote Inquiries', href: '/quote-inquiries' },
                   { label: 'Quotations', href: '/quotations' },
                   { label: 'Orders', href: '/orders' },
                 ],
